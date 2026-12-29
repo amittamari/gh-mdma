@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run test",
     "test:e2e": "pnpm build && playwright test",
+    "check:live": "pnpm build && node e2e/check-live.ts",
     "package": "pnpm build && rm -f gh-mdma.zip && cd dist && zip -qr ../gh-mdma.zip .",
     "demo": "pnpm build && node demo/record.ts",
     "icons": "node demo/icons.ts"

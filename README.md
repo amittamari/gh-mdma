@@ -80,10 +80,21 @@ pnpm dev        # rebuild on change
 pnpm typecheck
 pnpm test
 pnpm test:e2e   # needs `pnpm exec playwright install chromium` once
+pnpm check:live # checks a real pull request, see below
 pnpm run package  # builds gh-mdma.zip
 pnpm demo       # records the demo video, see demo/record.ts
 pnpm icons      # draws the icons from docs/icon.svg
 ```
+
+The end-to-end tests use a stand-in for GitHub's page, so they can't notice GitHub changing. `pnpm check:live` runs the extension on a real pull request and names the first assumption about GitHub that no longer holds. It needs a browser profile that is signed in to GitHub, in a folder outside the repository:
+
+```sh
+export CHECK_PROFILE=~/.cache/gh-mdma-profile
+pnpm check:live --sign-in  # once
+pnpm check:live
+```
+
+It opens a comment form but can't post anything: it blocks every request that could change something. Set `CHECK_PR` to check another pull request. Run it before each release.
 
 To release, set the version in `static/manifest.json` and `package.json`, update `CHANGELOG.md` and push a tag such as `v0.1.0`. The text for the Chrome Web Store is in [docs/store-listing.md](docs/store-listing.md).
 

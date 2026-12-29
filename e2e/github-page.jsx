@@ -1,6 +1,6 @@
 // A stand-in for GitHub's "Files changed" page. The markup, attributes and handlers of the
 // diff table follow GitHub's own components, since those are what the extension relies on.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 const { files, split, isCollapsed } = window.fixture;
@@ -173,6 +173,17 @@ function DiffTable({ file, rows, digest }) {
   );
 }
 
+/** GitHub names its icon buttons through a tooltip. */
+function Named({ name, onClick }) {
+  const id = useId();
+  return (
+    <li style={{ display: "inline" }}>
+      <button aria-labelledby={id} onClick={onClick}>*</button>
+      <span id={id} hidden>{name}</span>
+    </li>
+  );
+}
+
 function File({ file }) {
   const [isRich, setRich] = useState(false);
   const [isExpanded, setExpanded] = useState(false);
@@ -190,8 +201,8 @@ function File({ file }) {
             </button>
           )}
           <ul aria-label="File view" style={{ display: "flex", margin: 0 }}>
-            <button aria-label="Display the source diff" onClick={() => setRich(false)}>&lt;&gt;</button>
-            <button aria-label="Display the rich diff" onClick={() => setRich(true)}>rich</button>
+            <Named name="Display the source diff" onClick={() => setRich(false)} />
+            <Named name="Display the rich diff" onClick={() => setRich(true)} />
           </ul>
         </div>
       </div>

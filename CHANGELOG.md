@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the **Reader** button did nothing while a file showed GitHub's rich diff.
+
 ## 0.2.1 (alpha)
 
 - The reader's buttons, outline and settings popup now look like GitHub's own, with its icons and colors.
