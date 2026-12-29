@@ -7,6 +7,7 @@
 - Mermaid diagrams are drawn, by GitHub's own viewer. Their source is below them, and open when it has changes or threads.
 - Math is drawn. A changed formula is marked as a whole, and quoted by its source.
 - Images from other sites are shown, through GitHub's own image proxy.
+- GitHub pages without an open reader load much less: the script on every page went from about 630 to 16 kB. This needs Chrome 130.
 - Fixed: the buttons for selected text stayed behind when an image above loaded late.
 - Fixed: pressing **Reader** right after a page loaded could do nothing.
 

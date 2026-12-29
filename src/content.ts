@@ -1,4 +1,3 @@
-import { changedShare } from "./changes";
 import { h } from "./dom";
 import {
   type Comparison,
@@ -11,10 +10,12 @@ import {
   type PullRequest,
 } from "./github";
 import { icon } from "./icons";
+import { loadModule } from "./load";
 import { findButton, HEADER, TABLE } from "./native";
 import pageCss from "./page.css";
 import { loadSettings } from "./settings";
-import { type FileSources, mountView, type View } from "./view";
+import { changedShare } from "./share";
+import type { FileSources, View } from "./view";
 
 /** `auto` until the viewer presses the button or the settings decide. */
 type Choice = "auto" | "on" | "off";
@@ -125,10 +126,19 @@ async function show(owner: Page, container: HTMLElement, state: FileState) {
     ) {
       return;
     }
+    // This script runs on all of GitHub, so it is small and loads the rest when it is needed.
+    const { openReader } = await loadModule<typeof import("./reader")>("reader.js");
     // The page may have moved on while loading, or have a new box for the file.
+    const isWanted = () => page === owner && container.isConnected && state.choice !== "off";
     const table = container.querySelector<HTMLElement>(TABLE);
-    if (page !== owner || !container.isConnected || state.choice === "off" || !table) return;
-    setView(state, mountView(owner.pr, comparison, sources, container, table));
+    if (!table || !isWanted()) return;
+    const view = await openReader(owner.pr, comparison, sources, container, table);
+    if (!isWanted()) {
+      view?.dispose();
+      return;
+    }
+    if (!view) return;
+    setView(state, view);
     state.button.title = "Switch between the reader and GitHub's diff";
   } catch (error) {
     console.error("gh-mdma:", error);

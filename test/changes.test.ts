@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { changedShare, compareBlocks, countHiddenChanges, showChanges } from "../src/changes";
+import { compareBlocks, countHiddenChanges, showChanges } from "../src/changes";
+import { changedShare } from "../src/share";
 import { renderMarkdown } from "../src/markdown";
 
 const url = "https://github.com/o/r/blob/sha/a.md";

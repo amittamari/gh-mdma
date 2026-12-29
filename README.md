@@ -24,7 +24,7 @@ pnpm install
 pnpm build
 ```
 
-Then open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and select the unzipped folder, or `dist` if you built it. It needs Chrome 120 or later.
+Then open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and select the unzipped folder, or `dist` if you built it. It needs Chrome 130 or later.
 
 ## Use
 
@@ -72,7 +72,7 @@ Reload open pull requests after changing it.
 - `src/text.ts` finds the source lines of a selection and turns it into a quote or a suggestion.
 - `src/native.ts` drives GitHub's diff table. The table stays in the page, invisible, and the extension selects lines and presses **+** in it as a person would.
 - `src/page.css` lifts the comment forms and threads out of that table, and `src/view.ts` places them below the matching text. GitHub's elements are never moved, so its own code keeps working.
-- `src/content.ts` finds the files and decides which ones open by themselves. `src/popup.ts` is the settings popup.
+- `src/content.ts` finds the files and decides which ones open by themselves. It runs on every GitHub page, so it is small: `src/load.ts` loads the reader (`src/reader.ts`) once a file is opened, and math (`src/temml.ts`) only for files that may have it. `src/popup.ts` is the settings popup.
 - `src/github.ts` reads the files through your browser session. It looks up the proxied addresses of images in GitHub's own rendering of a file, but renders the text itself, because GitHub's HTML has no line numbers. There is no token and no other server, and only GitHub's own form posts anything.
 
 Before opening a form, the extension checks that GitHub's line has the text it expects, so a comment can't land on the wrong line of an outdated page.
