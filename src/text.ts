@@ -1,5 +1,6 @@
 import type { LineRange } from "./github";
 import { type Block, BLOCK_ATTRIBUTE } from "./markdown";
+import { MATH, mathSource } from "./math";
 
 const SELECTOR = `[${BLOCK_ATTRIBUTE}]`;
 /** Things in a block that are not part of its current text. */
@@ -30,7 +31,7 @@ export function lineRanges(element: Element, block: Block): (LineRange & { range
   whole.selectNodeContents(element);
   const isExact =
     block.end > block.start &&
-    block.kind !== "html" &&
+    !["html", "math"].includes(block.kind) &&
     countBreaks(text.trimEnd()) === block.end - block.start;
   if (!isExact) return [{ start: block.start, end: block.end, range: whole }];
 
@@ -80,6 +81,11 @@ function selectedText(selection: Range, element: Element, kind: string): string 
   if (selection.compareBoundaryPoints(Range.END_TO_END, range) < 0) {
     range.setEnd(selection.endContainer, selection.endOffset);
   }
+  // A formula is quoted whole.
+  const mathAt = (node: Node) => (node instanceof Element ? node : node.parentElement)?.closest(MATH);
+  const [first, last] = [mathAt(range.startContainer), mathAt(range.endContainer)];
+  if (first) range.setStartBefore(first);
+  if (last) range.setEndAfter(last);
   const content = document.createElement("div");
   content.append(range.cloneContents());
   content.querySelectorAll(`${EXTRAS}, ${SELECTOR}`).forEach((extra) => extra.remove());
@@ -89,8 +95,9 @@ function selectedText(selection: Range, element: Element, kind: string): string 
   const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
     const node = walker.currentNode as Text;
-    if (!node.parentElement!.closest("code")) node.data = node.data.replace(/<(?=[a-z/!])/gi, "\\<");
+    if (!node.parentElement!.closest(`code, ${MATH}`)) node.data = node.data.replace(/<(?=[a-z/!])/gi, "\\<");
   }
+  content.querySelectorAll(MATH).forEach((math) => math.replaceWith(mathSource(math)));
   content.querySelectorAll("code").forEach((code) => code.replaceWith(`\`${code.textContent}\``));
   const cells = [...content.querySelectorAll("td, th")];
   const parts = cells.length > 0 ? cells.map((cell) => cell.textContent!) : [content.textContent!];
@@ -106,7 +113,7 @@ export function quote(selection: Range, picked: { element: Element; block: Block
   let previous = "";
   for (const { element, block } of picked) {
     const { kind } = block;
-    const text = selectedText(selection, element, kind);
+    const text = kind === "math" ? block.source : selectedText(selection, element, kind);
     if (!text.trim() && kind !== "code") continue;
     if (previous === "code" && kind !== "code") lines.push("```");
     // Items, rows and code lines stay together; other blocks are separate paragraphs.
@@ -118,7 +125,8 @@ export function quote(selection: Range, picked: { element: Element; block: Block
     previous = kind;
   }
   if (previous === "code") lines.push("```");
-  return lines.map((line) => `> ${line}`.trimEnd()).join("\n");
+  const quoted = lines.join("\n").split("\n");
+  return quoted.map((line) => `> ${line}`.trimEnd()).join("\n");
 }
 
 /** Text for GitHub's comment form, and where in it to start typing. */

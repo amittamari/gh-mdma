@@ -3,6 +3,7 @@ import hljs from "highlight.js/lib/common";
 import MarkdownIt, { type StateBlock, type StateCore, type Token } from "markdown-it";
 import { full as emoji } from "markdown-it-emoji";
 import footnote from "markdown-it-footnote";
+import { drawMath, mathInline } from "./math";
 import type { LineRange, ProxiedImages, Side } from "./github";
 
 /** A rendered element that comes from known source lines (1-based, inclusive). */
@@ -133,6 +134,7 @@ const md = new MarkdownIt({ html: true, linkify: true });
 md.linkify.set({ fuzzyLink: false }); // otherwise `README.md` becomes a link to a .md domain
 md.use(footnote).use(emoji);
 md.block.ruler.before("fence", "front_matter", frontMatter);
+md.inline.ruler.before("escape", "math", mathInline);
 md.core.ruler.push("github_syntax", githubSyntax);
 md.core.ruler.push("track_lines", trackLines);
 
@@ -149,8 +151,22 @@ function renderCode(token: Token, firstLine: number, env: RenderEnv): string {
   return `<pre><code>${lines.join("")}</code></pre>\n`;
 }
 
-md.renderer.rules.fence = (tokens, i, _options, env) =>
-  renderCode(tokens[i]!, tokens[i]!.map![0] + 1, env as RenderEnv);
+/** A placeholder, since the document is sanitized before formulas are drawn. */
+function renderMath(source: string): string {
+  const text = md.utils.escapeHtml(source);
+  return `<span class="math" data-math="${text}">${text}</span>`;
+}
+
+md.renderer.rules.math = (tokens, i) => renderMath(tokens[i]!.content);
+md.renderer.rules.fence = (tokens, i, _options, env) => {
+  const { info, markup, content, map } = tokens[i]!;
+  if (info.trim().toLowerCase() !== "math") {
+    return renderCode(tokens[i]!, map![0] + 1, env as RenderEnv);
+  }
+  const id = (env as RenderEnv).addBlock("math", map!);
+  const math = renderMath(`${markup}math\n${content}${markup}`);
+  return `<div${id ? ` ${BLOCK_ATTRIBUTE}="${id}"` : ""}>${math}</div>\n`;
+};
 md.renderer.rules.code_block = (tokens, i, _options, env) =>
   renderCode(tokens[i]!, tokens[i]!.map![0], env as RenderEnv);
 
@@ -239,6 +255,7 @@ export function renderMarkdown(source: string, options: RenderOptions): Rendered
   content.querySelectorAll("img").forEach((image) => fixImage(image, options));
   content.querySelectorAll("a").forEach((link) => fixLink(link, options));
   addHeadingIds(content);
+  drawMath(content);
 
   // Code lines are numbered while rendering, after the other blocks. Sanitizing may
   // also have dropped elements. The document itself has the final say on both.

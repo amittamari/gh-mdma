@@ -163,6 +163,10 @@ article :is(th, td) { padding: 6px 13px; border: 1px solid var(--border); text-a
 article th { font-weight: var(--base-text-weight-semibold, 600); }
 
 article :not(pre) > code { padding: 0.2em 0.4em; font-family: var(--mono); font-size: 85%; background: var(--bgColor-neutral-muted, #818b981f); border-radius: 6px; }
+.math.display { display: block; margin: 0 0 16px; overflow-x: auto; overflow-y: hidden; }
+p > .math.display:last-child { margin-bottom: 0; }
+.math math.tml-display { display: block math; }
+.math > code { white-space: pre-wrap; }
 article pre { padding: 16px 0; overflow-x: auto; font-family: var(--mono); font-size: 85%; line-height: 1.45; background: var(--bg-muted); border-radius: 6px; }
 article pre code { display: block; width: max-content; min-width: 100%; font: inherit; }
 .line { display: block; padding: 0 16px; white-space: pre; }
@@ -187,7 +191,14 @@ li:is(.added, .edited, .removed):not(tr, .line)::before { left: -28px; }
 .line:is(.added, .edited, .removed), tr:is(.added, .edited, .removed) > :first-child { box-shadow: inset 2px 0 0 var(--bar); }
 .word-added { text-decoration: underline 2px var(--green); text-underline-offset: 4px; }
 .word-removed { color: var(--fg-muted); text-decoration: line-through var(--red); }
+/* Lines through text don't reach formulas, and fractions are taller than their line. */
+:is(.word-added, .word-removed) .math { display: inline-block; }
+:is(.word-added, .word-removed) .math.display { width: 100%; }
+.word-added .math { box-shadow: 0 2px var(--green); }
+.word-removed .math { box-shadow: 0 2px var(--red); opacity: 0.6; }
+.hide-changes .word-added .math { box-shadow: none; }
 .word-removed + .word-added { margin-left: 0.25em; }
+.word-removed + .word-added:has(.math.display) { margin-left: 0; }
 .hide-changes :is(.added, .edited)::before { display: none; }
 .hide-changes .line, .hide-changes tr > :first-child { box-shadow: none !important; }
 .hide-changes .word-added { margin: 0; text-decoration: none; }

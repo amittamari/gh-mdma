@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Suggest**, next to **Quote**, opens GitHub's comment form with the selected lines as a suggested edit.
+- Math is drawn. A changed formula is marked as a whole, and quoted by its source.
 - Images from other sites are shown, through GitHub's own image proxy.
 - Fixed: pressing **Reader** right after a page loaded could do nothing.
 
