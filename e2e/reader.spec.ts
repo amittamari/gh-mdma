@@ -63,6 +63,22 @@ const NEW = "# New file\n\nHello there.\n\n## Next\n\nMore text.";
 
 const LONG = `# Long file\n\n${Array.from({ length: 20 }, (_, i) => `Line ${i}.`).join("\n\n")}\n`;
 
+const MATH = `# Math
+
+The mean is $\\bar{x} = \\frac{1}{n} \\sum_i x_i$ and costs $5 or $10.
+
+$$
+\\begin{aligned}
+a &= b + c \\\\
+d &= \\sqrt{e}
+\\end{aligned}
+$$
+
+\`\`\`math
+E = mc^2
+\`\`\`
+`;
+
 const BADGES = "# Badges\n\n![Build](https://img.example/build.svg) ![Icon](icon.png)";
 
 const CSS = `
@@ -97,6 +113,11 @@ async function open({ split = false, isCollapsed = false, planOnPage = HEAD, wid
       },
       { path: "docs/long.md", before: LONG, after: LONG.replace("Line 7.", "Line seven.") },
       { path: "docs/badges.md", before: "", after: BADGES },
+      {
+        path: "docs/math.md",
+        before: MATH,
+        after: MATH.replace("x_i$", "x_i^2$").replace("mc^2", "mc^3").replace("Math", "Mathematics"),
+      },
       { path: "src/a.ts", before: "a", after: "b" },
     ],
   });
@@ -377,6 +398,30 @@ test("comments on one line of a paragraph", async () => {
   await page.screenshot({ path: "test-results/quote.png" });
   await form().getByRole("button", { name: "Start a review" }).click();
   expect(await posted()).toMatchObject({ text: "> line of its own\n\nWhich one?" });
+});
+
+test("draws math, and comments on and quotes it", async () => {
+  await open();
+  const file = box("docs/math.md");
+  await expect(file.getByRole("button", { name: "Reader" })).toHaveAttribute("title", /./);
+  if ((await file.locator("article").count()) === 0) await file.getByRole("button", { name: "Reader" }).click();
+  await expect(file.locator("article math")).toHaveCount(5); // Two of them twice, as they were.
+  await expect(file.locator("ins math")).toHaveCount(2);
+  await file.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/math.png" });
+
+  await file.locator("ins .math.display").hover();
+  await file.getByRole("button", { name: "Comment on lines 12–14" }).click();
+  await expect(file.locator("[data-marker-id=new-comment]")).toContainText("lines R12 to R14");
+  await file.getByRole("button", { name: "Cancel" }).click();
+
+  const formula = (await file.locator("p > .math.display math").boundingBox())!;
+  await page.mouse.move(formula.x + formula.width / 2 - 20, formula.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(formula.x + formula.width / 2 + 25, formula.y + 14, { steps: 5 });
+  await page.mouse.up();
+  await file.getByRole("button", { name: "Quote and comment on lines 5–10" }).click();
+  await expect(file.locator("textarea")).toHaveValue(/^> \$\$ \\begin\{aligned\}/);
 });
 
 test("shows images from other sites through GitHub's proxy", async () => {

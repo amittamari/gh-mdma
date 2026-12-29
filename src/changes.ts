@@ -1,5 +1,6 @@
 import { diffArrays, diffLines, diffWordsWithSpace } from "diff";
 import { type Block, BLOCK_ATTRIBUTE, type RenderedDocument } from "./markdown";
+import { MATH, mathSource } from "./math";
 import { ownTextNodes } from "./text";
 
 const MAX_WORD_DIFF_LENGTH = 20_000;
@@ -137,11 +138,29 @@ export function countHiddenChanges(
 
 const selector = `[${BLOCK_ATTRIBUTE}]`;
 
-const textOf = (nodes: Text[]) => nodes.map((node) => node.data).join("");
+/** The block's own text, with each formula as one piece. */
+function piecesOf(element: Element): (Text | Element)[] {
+  return [...new Set(ownTextNodes(element).map((node) => node.parentElement!.closest(MATH) ?? node))];
+}
 
 function markWords(headElement: Element, baseElement: Element) {
-  const nodes = ownTextNodes(headElement);
-  const before = textOf(ownTextNodes(baseElement));
+  const nodes = piecesOf(headElement);
+  // A formula takes part as one character, the same one wherever it has the same source.
+  const symbols = new Map<string, string>();
+  const formulas = new Map<string, Element>();
+  const textOf = (pieces: (Text | Element)[]) =>
+    pieces
+      .map((piece) => {
+        if (piece instanceof Text) return piece.data;
+        const source = mathSource(piece);
+        // From the end of a private range, away from the icon fonts that documents may use.
+        const symbol = symbols.get(source) ?? String.fromCharCode(0xf8ff - symbols.size);
+        symbols.set(source, symbol);
+        formulas.set(symbol, piece);
+        return symbol;
+      })
+      .join("");
+  const before = textOf(piecesOf(baseElement));
   const now = textOf(nodes);
   if (before.length + now.length > MAX_WORD_DIFF_LENGTH) return;
   let node = nodes.shift();
@@ -149,15 +168,20 @@ function markWords(headElement: Element, baseElement: Element) {
     if (part.removed) {
       const del = document.createElement("del");
       del.className = "word-removed";
-      del.textContent = part.value;
+      for (const text of part.value.split(/([\ue000-\uf8ff])/)) {
+        del.append(formulas.get(text)?.cloneNode(true) ?? text);
+      }
       node?.before(del);
       if (!node) headElement.append(del);
       continue;
     }
     let left = part.value.length;
     while (node && left > 0) {
-      const rest: Text | undefined = node.length > left ? node.splitText(left) : nodes.shift();
-      left -= node.length;
+      const isPart: boolean = node instanceof Text && node.length > left;
+      const rest: Text | Element | undefined = isPart
+        ? (node as Text).splitText(left)
+        : nodes.shift();
+      left -= node instanceof Text ? node.length : 1;
       if (part.added) {
         const ins = document.createElement("ins");
         ins.className = "word-added";

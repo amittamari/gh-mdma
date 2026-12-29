@@ -52,6 +52,7 @@ Reload open pull requests after changing it.
 ## How it works
 
 - `src/markdown.ts` renders the raw file and records the source lines of every paragraph, list item, table row and code line, so nothing is guessed from the rendered text.
+- `src/math.ts` finds formulas by GitHub's rules and draws them as MathML.
 - `src/changes.ts` compares the blocks of both versions and marks added, edited and removed ones.
 - `src/text.ts` finds the source lines of a selection and turns it into a quote or a suggestion.
 - `src/native.ts` drives GitHub's diff table. The table stays in the page, invisible, and the extension selects lines and presses **+** in it as a person would.
@@ -68,7 +69,8 @@ Known limits:
 - GitHub's markup and data routes are undocumented, so a GitHub change can break the extension. The assumptions are in `src/native.ts`, `src/page.css` and `src/github.ts`.
 - It needs the current **Files changed** page, not the classic one.
 - Images from other sites load through GitHub's image proxy. When GitHub gives no proxy address for one, it appears as a link.
-- Mermaid diagrams and math appear as source.
+- Mermaid diagrams appear as source, and so does math that can't be drawn, such as with a misspelled command.
+- A few formulas that GitHub leaves as text are drawn, mostly those with `*` or `_` that it takes for emphasis.
 
 ## Privacy
 
