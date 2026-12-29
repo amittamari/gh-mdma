@@ -9,7 +9,7 @@ import {
   type PullRequest,
 } from "./github";
 import { icon } from "./icons";
-import { HEADER, TABLE } from "./native";
+import { findButton, HEADER, TABLE } from "./native";
 import pageCss from "./page.css";
 import { loadSettings } from "./settings";
 import { type FileSources, mountView, type View } from "./view";
@@ -134,7 +134,7 @@ function addFile(owner: Page, container: HTMLElement): FileState {
     }
     // GitHub's rich diff has no table to comment through.
     if (!container.querySelector(TABLE)) {
-      container.querySelector<HTMLElement>('[aria-label="Display the source diff"]')?.click();
+      findButton(container, "Display the source diff")?.click();
     }
     update();
   };

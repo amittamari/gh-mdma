@@ -17,6 +17,17 @@ function findCell(table: Element, kind: "text" | "line-number", side: Side, line
   );
 }
 
+/** A button by its accessible name, which GitHub gives directly or through a tooltip. */
+export function findButton(root: Element, name: string): HTMLElement | null {
+  const nameOf = (button: Element) => {
+    const ids = button.getAttribute("aria-labelledby");
+    if (!ids) return button.getAttribute("aria-label");
+    const labels = ids.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "");
+    return labels.join(" ").trim();
+  };
+  return [...root.querySelectorAll("button")].find((button) => nameOf(button) === name) ?? null;
+}
+
 /** The side and line a cell belongs to. */
 export function positionOf(cell: Element): { side: Side; line: number } | null {
   const line = Number(cell.getAttribute("data-line-number"));
@@ -74,8 +85,7 @@ export function collapsedCells(table: Element): HTMLElement[] {
 
 export async function expandThreads(cell: HTMLElement): Promise<void> {
   point(cell, "mouseover");
-  const find = () => cell.querySelector<HTMLElement>('[aria-label="View comments"]');
-  (await waitFor(find, 1000))?.click();
+  (await waitFor(() => findButton(cell, "View comments"), 1000))?.click();
   point(cell, "mouseout");
 }
 
@@ -123,7 +133,7 @@ export async function openCommentForm(
   const button = await waitFor(
     () =>
       cell.querySelector<HTMLElement>("[data-add-comment-button]") ??
-      cell.querySelector<HTMLElement>('[aria-label="Continue comment in progress"]'),
+      findButton(cell, "Continue comment in progress"),
     2000,
   );
   if (!button) throw new Error("GitHub does not offer to comment on this line.");
