@@ -1,0 +1,23 @@
+name: Release
+on:
+  push: { tags: ["v*"] }
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { version: 12 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Check that the tag matches the manifest
+        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version static/manifest.json)"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck && pnpm test
+      - run: pnpm run package
+      - name: Publish a prerelease with the extension
+        run: gh release create "$GITHUB_REF_NAME" gh-mdma.zip --prerelease --verify-tag --title "gh-mdma $GITHUB_REF_NAME" --notes "See CHANGELOG.md. Unzip the file, then load the folder in chrome://extensions with Developer mode on."
+        env:
+          GH_TOKEN: ${{ github.token }}

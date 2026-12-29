@@ -1,0 +1,258 @@
+import { type BrowserContext, chromium, expect, type Page, test } from "@playwright/test";
+import { boxId, serve } from "./fixture";
+
+// Runs the built extension on a stand-in for GitHub's page.
+
+const BASE = `# Launch plan
+
+We ship the **first version** in March.
+
+## Goals
+
+- Fast to load
+- Works offline
+- Pretty
+
+| Metric | Target |
+|---|---|
+| Load | 2s |
+| Size | 1MB |
+
+## Rollout
+
+\`\`\`js
+const stage = "alpha";
+start(stage);
+\`\`\`
+
+This section is going away.
+
+[ref]: https://example.com/1
+`;
+
+const HEAD = `# Launch plan
+
+We ship the **second version** in April.
+It has a line of its own
+and then one more.
+
+## Goals
+
+- Fast to load
+- Pretty
+
+| Metric | Target |
+|---|---|
+| Load | 1s |
+| Size | 1MB |
+
+## Rollout
+
+\`\`\`js
+const stage = "beta";
+start(stage);
+\`\`\`
+
+> [!TIP]
+> Roll back with one click.
+
+[ref]: https://example.com/2
+`;
+
+const NEW = "# New file\n\nHello there.\n\n## Next\n\nMore text.";
+
+const CSS = `
+:root { --fontStack-sansSerif: "Mona Sans VF", sans-serif; --fontStack-monospace: Menlo, monospace; }
+body { margin: 16px; font-family: sans-serif; }
+`;
+
+let context: BrowserContext;
+let page: Page;
+
+async function open({ split = false, isCollapsed = false, planOnPage = HEAD, width = 1500 } = {}) {
+  context = await chromium.launchPersistentContext("", {
+    channel: "chromium",
+    viewport: { width, height: 900 },
+    args: ["--disable-extensions-except=dist", "--load-extension=dist"],
+  });
+  await serve(context, {
+    split,
+    isCollapsed,
+    css: CSS,
+    files: [
+      { path: "docs/new.md", before: "", after: NEW },
+      {
+        path: "docs/plan.md",
+        before: BASE,
+        after: HEAD,
+        onPage: planOnPage,
+        // Line 15 is far from any change, so GitHub leaves it out at first.
+        isFar: (line) => line === 15,
+        threads: { R10: ["Nice list"] },
+      },
+      { path: "src/a.ts", before: "a", after: "b" },
+    ],
+  });
+  page = await context.newPage();
+  await page.goto("https://github.com/o/r/pull/7/changes");
+  await expect(plan().locator("article h1")).toHaveText("Launch plan");
+}
+
+const box = (path: string) => page.locator(`[id="${boxId(path)}"]`);
+const plan = () => box("docs/plan.md");
+const form = () => plan().locator("[data-marker-id=new-comment]");
+const posted = () => page.evaluate(() => (window as any).posted);
+
+async function commentOn(selector: string) {
+  await plan().locator(selector).hover();
+  await plan().getByRole("button", { name: "+", exact: true }).click();
+  await expect(form().locator("textarea")).toBeFocused();
+}
+
+/** Checks that GitHub's box is shown right under the block and fits the text column. */
+async function expectBelow(target: string, shownBox = form()) {
+  await expect(async () => {
+    const block = (await plan().locator(target).boundingBox())!;
+    const column = (await plan().locator("article").boundingBox())!;
+    const shown = (await shownBox.boundingBox())!;
+    // The box is part of a list item, but comes after any other block.
+    const isInside = target.startsWith("li");
+    const top = isInside ? block.y + 24 : block.y + block.height;
+    expect(shown.y).toBeGreaterThanOrEqual(top - 1);
+    expect(shown.y).toBeLessThan(top + 24);
+    if (isInside) expect(shown.y + shown.height).toBeLessThan(block.y + block.height + 24);
+    expect(shown.x).toBeGreaterThanOrEqual(column.x - 1);
+    expect(shown.x + shown.width).toBeLessThanOrEqual(column.x + column.width + 1);
+  }).toPass({ timeout: 5000 });
+}
+
+test.afterEach(() => context?.close());
+
+for (const split of [false, true]) {
+  test.describe(split ? "split layout" : "unified layout", () => {
+    test("shows files in the page, centered", async () => {
+      await open({ split });
+      const area = (await box("docs/new.md").boundingBox())!;
+      const article = (await box("docs/new.md").locator("article").boundingBox())!;
+      expect(article.x + article.width / 2).toBeCloseTo(area.x + area.width / 2, 0);
+      await expect(box("docs/new.md").locator(".added")).toHaveCount(0);
+      await expect(plan().locator("article p").first()).toHaveCSS("font-family", '"Mona Sans VF", sans-serif');
+      await expect(plan().locator(".line").first()).toHaveCSS("font-family", "Menlo, monospace");
+      await expect(box("src/a.ts").locator("gh-mdma-view")).toHaveCount(0);
+      await expect(plan().locator(".word-added")).toContainText(["second", "April"]);
+      await expect(plan().locator("nav button").nth(1)).toContainText("💬 1");
+      await expectBelow("li:has-text('Pretty')", plan().locator("[data-marker-id='0']"));
+      await page.screenshot({ path: `test-results/${split ? "split" : "unified"}.png`, fullPage: true });
+    });
+
+    test("opens GitHub's form under a block", async () => {
+      await open({ split });
+      await commentOn("tr.edited");
+      await expect(form()).toContainText("line R14");
+      await expectBelow("tr.edited");
+      await form().locator("textarea").fill("Is 1s realistic?");
+      await page.screenshot({ path: `test-results/form-${split ? "split" : "unified"}.png`, fullPage: true });
+      await form().getByRole("button", { name: "Start a review" }).click();
+      await expect(form()).toHaveCount(0);
+      expect(await posted()).toEqual({ path: "docs/plan.md", title: "line R14", text: "Is 1s realistic?" });
+      await expectBelow("tr.edited", plan().getByText("Is 1s realistic?"));
+    });
+
+    test("comments on removed text on the old side", async () => {
+      await open({ split });
+      await commentOn("p.removed");
+      await expect(form()).toContainText("line L23");
+    });
+  });
+}
+
+test("comments on a selection, also after another one", async () => {
+  await open();
+  await commentOn("li:has-text('Fast to load')");
+  await expect(form()).toContainText("line R9");
+  await form().getByRole("button", { name: "Cancel" }).click();
+  const from = (await plan().locator("li", { hasText: "Fast to load" }).boundingBox())!;
+  const to = (await plan().locator("li", { hasText: "Pretty" }).boundingBox())!;
+  await page.mouse.move(from.x + 1, from.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 40, to.y + 12, { steps: 5 });
+  await page.mouse.up();
+  await plan().getByRole("button", { name: "Quote and comment on lines 9–10" }).click();
+  await expect(form()).toContainText("lines R9 to R10");
+  await expect(form().locator("textarea")).toHaveValue("> - Fast to load\n> - Pretty\n\n");
+});
+
+test("expands the diff to comment on a line GitHub left out", async () => {
+  await open();
+  await commentOn("tr:has-text('1MB')");
+  await expect(form()).toContainText("line R15");
+});
+
+test("refuses to comment when the page shows another version", async () => {
+  await open({ planOnPage: HEAD.replace("# Launch plan", "# Older title") });
+  await plan().locator("article h1").hover();
+  await plan().getByRole("button", { name: "+", exact: true }).click();
+  await expect(plan().getByRole("alert")).toContainText("Reload to comment");
+  await expect(form()).toHaveCount(0);
+});
+
+test("switches to the source and back, also from GitHub's rich diff", async () => {
+  await open();
+  const toggle = plan().getByRole("button", { name: "Reader" });
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(plan().locator("table[data-diff-anchor]")).toHaveCSS("visibility", "hidden");
+  await toggle.click();
+  await expect(plan().locator("gh-mdma-view")).toHaveCount(0);
+  await expect(plan().locator("table[data-diff-anchor]")).toHaveCSS("visibility", "visible");
+  await plan().getByRole("button", { name: "Display the rich diff" }).click();
+  await expect(plan().getByText("GitHub's rich diff")).toBeVisible();
+  await toggle.click();
+  await expect(plan().locator("article h1")).toHaveText("Launch plan");
+});
+
+test("leaves when GitHub navigates away", async () => {
+  await open();
+  await page.evaluate(() => {
+    history.pushState({}, "", "/o/r/pull/7");
+    document.body.append(document.createElement("i"));
+  });
+  await expect(page.locator("gh-mdma-view, .gh-mdma-toggle")).toHaveCount(0);
+});
+
+test("shows collapsed threads, and new ones after submitting", async () => {
+  await open({ isCollapsed: true });
+  await expect(plan().getByText("Nice list")).toBeVisible();
+  await commentOn("tr.edited");
+  await form().locator("textarea").fill("Is 1s realistic?");
+  await form().getByRole("button", { name: "Start a review" }).click();
+  await expectBelow("tr.edited", plan().getByText("Is 1s realistic?"));
+  await expect(plan().locator("nav button").nth(1)).toContainText("💬 2");
+});
+
+test("comments on one line of a paragraph", async () => {
+  await open();
+  // Selects a few words in the paragraph's second line.
+  await plan().locator("article p").first().evaluate((p) => {
+    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    while (!walker.nextNode()!.textContent!.includes("line of its own"));
+    const text = walker.currentNode;
+    const from = text.textContent!.indexOf("line of its own");
+    (p.getRootNode() as any).getSelection().setBaseAndExtent(text, from, text, from + 15);
+    p.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, composed: true }));
+  });
+  await plan().getByRole("button", { name: "Quote and comment on line 4" }).click();
+  await expect(form()).toContainText("line R4");
+  await expect(form().locator("textarea")).toHaveValue("> line of its own\n\n");
+  await page.keyboard.type("Which one?");
+  await page.screenshot({ path: "test-results/quote.png" });
+  await form().getByRole("button", { name: "Start a review" }).click();
+  expect(await posted()).toMatchObject({ text: "> line of its own\n\nWhich one?" });
+});
+
+test("offers the line that a row of text starts with", async () => {
+  await open();
+  await plan().locator("article p").first().hover({ position: { x: 300, y: 10 } });
+  const button = plan().getByTitle("Comment on line 3", { exact: true });
+  await button.hover();
+  await page.screenshot({ path: "test-results/line.png" });
+});

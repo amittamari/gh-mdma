@@ -1,0 +1,20 @@
+name: Something is broken
+description: The reader does not open, looks wrong, or comments misbehave
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect?
+      description: A screenshot helps. Leave out anything private.
+    validations: { required: true }
+  - type: input
+    attributes:
+      label: Link to a public pull request where it happens
+      description: Or a small piece of Markdown that shows the problem.
+  - type: input
+    attributes:
+      label: Extension and Chrome version
+    validations: { required: true }
+  - type: textarea
+    attributes:
+      label: Console messages that start with "gh-mdma"

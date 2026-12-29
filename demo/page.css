@@ -1,0 +1,57 @@
+/* Makes the stand-in page look like a code review site. */
+:root {
+  --fontStack-sansSerif: -apple-system, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  --fontStack-monospace: ui-monospace, "SF Mono", Menlo, monospace;
+  --header-height: 0px;
+  --bgColor-muted: #f6f8fa;
+  --button-default-bgColor-rest: #fff;
+  --borderColor-default: #d1d9e0;
+  --fgColor-default: #1f2328;
+  --fgColor-accent: #0969da;
+  color: #1f2328;
+  font: 14px/1.5 var(--fontStack-sansSerif);
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 0 24px 400px; -webkit-font-smoothing: antialiased; }
+::-webkit-scrollbar { display: none; }
+.pr { padding: 22px 0 0; }
+.pr h1 { margin: 0 0 8px; font-size: 26px; font-weight: 500; }
+.pr h1 span { color: #59636e; font-weight: 300; }
+.pr p { margin: 0; color: #59636e; }
+.pr b { padding: 5px 12px; margin-right: 8px; color: #fff; background: #1f883d; border-radius: 99px; font-weight: 500; }
+.pr code { padding: 2px 6px; color: #0969da; background: #ddf4ff; border-radius: 6px; font: 12px var(--fontStack-monospace); }
+.pr nav { display: flex; gap: 8px; margin: 22px -24px 20px; padding: 0 24px; border-bottom: 1px solid #d1d9e0; }
+.pr nav span { padding: 8px 14px; margin-bottom: -1px; border: 1px solid transparent; }
+.pr nav span:last-child { background: #fff; border-color: #d1d9e0 #d1d9e0 #fff; border-radius: 6px 6px 0 0; font-weight: 600; }
+
+[data-diff-header-wrapper] { background: #f6f8fa !important; border: 1px solid #d1d9e0; border-radius: 6px 6px 0 0; }
+[data-diff-header-wrapper] > div { align-items: center; }
+[data-diff-header-wrapper] h3 { font: 600 12px var(--fontStack-monospace) !important; padding-left: 8px; }
+[data-diff-header-wrapper] a { color: inherit; text-decoration: none; }
+[aria-label="File view"] { padding: 0; }
+.js-expand-all-difflines-button { display: none; }
+[data-add-comment-button] { position: absolute; left: -11px; top: 0; width: 22px; height: 22px; padding: 0; color: #fff; background: #0969da; border: 0; border-radius: 6px; }
+[role="region"] > div:last-child { border-top: 0 !important; border-radius: 0 0 6px 6px; }
+[aria-label="File view"] button { padding: 4px 10px; font-size: 12px; background: #fff; border: 1px solid #d1d9e0; }
+
+table[data-diff-anchor] { border-collapse: collapse; }
+[data-diff-cell="line-number"], [data-diff-cell="empty"] { width: 56px; padding: 0 12px; color: #59636e; text-align: right; vertical-align: top; }
+table[data-diff-anchor] td { font: 12px/22px var(--fontStack-monospace); }
+table[data-diff-anchor] td code { font: inherit; white-space: pre-wrap; }
+[data-diff-text-marker] { display: inline-block; width: 18px; padding-left: 4px; }
+tr[data-mark="+"] td { background: #dafbe1; }
+tr[data-mark="+"] td:not([data-diff-cell="text"]) { background: #aceebb; }
+tr[data-mark="-"] td { background: #ffebe9; }
+tr[data-mark="-"] td:not([data-diff-cell="text"]) { background: #ffcecb; }
+
+[data-inline-markers] { font: 14px/1.5 var(--fontStack-sansSerif); color: #1f2328; }
+[data-marker-id] { padding: 14px 16px !important; background: #fff; border: 1px solid #d1d9e0 !important; border-radius: 6px; }
+[data-marker-id] + [data-marker-id] { margin-top: 8px; }
+.author { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.author::before { content: ""; width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, #ffb35c, #e0529c); }
+[data-marker-id] blockquote { margin: 0 0 10px; padding: 0 12px; color: #59636e; border-left: 4px solid #d1d9e0; }
+.form-title { margin-bottom: 8px; font-size: 12px; color: #59636e; }
+[data-marker-id] textarea { min-height: 104px; margin-bottom: 10px; padding: 10px 12px; font: 14px/1.5 var(--fontStack-sansSerif); border: 1px solid #0969da; border-radius: 6px; outline: 1px solid #0969da; resize: none; }
+[data-marker-id] button { padding: 5px 14px; margin-right: 8px; font: 500 14px/20px var(--fontStack-sansSerif); background: #f6f8fa; border: 1px solid #d1d9e0; border-radius: 6px; }
+[data-marker-id] .primary { color: #fff; background: #1f883d; border-color: #1f883d; }
+[data-marker-id] .reply { display: block; width: 100%; margin: 12px 0 0; color: #59636e; font-weight: 400; text-align: left; background: #fff; }

@@ -1,0 +1,177 @@
+:host {
+  --bg: var(--bgColor-default, #fff);
+  --bg-muted: var(--bgColor-muted, #f6f8fa);
+  --fg: var(--fgColor-default, #1f2328);
+  --fg-muted: var(--fgColor-muted, #59636e);
+  --accent: var(--fgColor-accent, #0969da);
+  --border: var(--borderColor-default, #d1d9e0);
+  --green: var(--fgColor-success, #1a7f37);
+  --red: var(--fgColor-danger, #d1242f);
+  --yellow: var(--fgColor-attention, #9a6700);
+  --purple: var(--fgColor-done, #8250df);
+  --sans: var(--fontStack-sansSerif, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif);
+  --mono: var(--fontStack-monospace, ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace);
+  /* GitHub's page header and the file's own header stay on top while scrolling. */
+  --covered: calc(
+    var(--base-sticky-header-height, 0px) + var(--header-height, 58px) +
+      var(--header-sticky-offset, 0px) + var(--toolbar-offset, 0px) + 48px
+  );
+  container-type: inline-size;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+/* The text column is centered in the file's box, whatever GitHub's diff layout is. */
+.view {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 760px) minmax(0, 1fr);
+  padding: 32px 0 40px;
+  color: var(--fg);
+  background: var(--bg);
+  font: 14px/1.5 var(--sans);
+}
+.busy { cursor: progress; }
+.document { grid-column: 2; min-width: 0; }
+
+aside {
+  position: sticky;
+  top: calc(var(--covered) + 16px);
+  align-self: start;
+  max-width: 260px;
+  max-height: calc(100vh - var(--covered) - 32px);
+  overflow-y: auto;
+  padding: 0 48px 0 16px;
+}
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 12px; color: var(--fg-muted); }
+.tools label { cursor: pointer; }
+.count { width: 100%; }
+
+@container (max-width: 1180px) {
+  .view { grid-template-columns: 224px minmax(0, 1fr); }
+  .view:has(> aside[hidden]) { grid-template-columns: 0 minmax(0, 1fr); }
+  .document { width: 100%; max-width: 808px; margin: 0 auto; padding: 0 24px; }
+  aside { padding-right: 24px; }
+}
+@container (max-width: 760px) {
+  .view { display: block; padding-top: 16px; }
+  .document { padding: 0 24px 0 44px; }
+  aside { position: static; max-width: none; padding: 0 24px 0 44px; }
+  nav { display: none; }
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  padding: 2px 8px;
+  background: var(--bg-muted);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+button:hover { border-color: var(--fg-muted); }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+nav button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 8px;
+  font-size: 12px;
+  text-align: left;
+  background: none;
+  border: 0;
+  color: var(--fg-muted);
+}
+nav button:hover { color: var(--fg); background: var(--bg-muted); }
+.name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex: none; }
+
+.add, .add-selection {
+  position: absolute;
+  z-index: 2;
+  color: var(--fgColor-onEmphasis, #fff);
+  background: var(--bgColor-accent-emphasis, #0969da);
+  border: 0;
+}
+.add { width: 22px; height: 22px; padding: 0; font-weight: 600; line-height: 1; }
+.add-selection { padding: 4px 12px; box-shadow: 0 4px 12px rgb(0 0 0 / 25%); }
+
+.notice { margin: 0 0 24px; padding: 8px 12px; font-size: 13px; color: var(--fg-muted); background: var(--bg-muted); border-radius: 6px; }
+.error { margin: 8px 0; font: 13px/1.5 var(--sans); color: var(--red); white-space: normal; }
+
+/* Document, with the sizes and spacing of GitHub's own rendered Markdown. */
+article { font-size: 16px; line-height: 1.5; overflow-wrap: break-word; }
+article > :first-child { margin-top: 0; }
+article > :last-child { margin-bottom: 0; }
+article :is(p, ul, ol, table, pre, blockquote, details) { margin: 0 0 16px; }
+article :is(h1, h2, h3, h4, h5, h6) { margin: 24px 0 16px; font-weight: var(--base-text-weight-semibold, 600); line-height: 1.25; scroll-margin-top: calc(var(--covered) + 16px); }
+article h1 { font-size: 2em; }
+article h2 { font-size: 1.5em; }
+article :is(h1, h2) { padding-bottom: 0.3em; border-bottom: 1px solid var(--borderColor-muted, var(--border)); }
+article h3 { font-size: 1.25em; }
+article h4 { font-size: 1em; }
+article h5 { font-size: 0.875em; }
+article h6 { font-size: 0.85em; color: var(--fg-muted); }
+article a { color: var(--accent); text-underline-offset: 3px; }
+article :is(ul, ol) { padding-left: 28px; }
+article li + li { margin-top: 0.25em; }
+article li > :is(ul, ol) { margin: 0.25em 0 0; }
+.task-item { list-style: none; margin-left: -22px; }
+article img { max-width: 100%; border-radius: 6px; }
+article hr { height: 1px; margin: 24px 0; background: var(--border); border: 0; }
+article summary { cursor: pointer; font-weight: 600; }
+
+article table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-variant: tabular-nums; }
+article :is(th, td) { padding: 6px 13px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
+article th { font-weight: var(--base-text-weight-semibold, 600); }
+
+article :not(pre) > code { padding: 0.2em 0.4em; font-family: var(--mono); font-size: 85%; background: var(--bgColor-neutral-muted, #818b981f); border-radius: 6px; }
+article pre { padding: 16px 0; overflow-x: auto; font-family: var(--mono); font-size: 85%; line-height: 1.45; background: var(--bg-muted); border-radius: 6px; }
+article pre code { display: block; width: max-content; min-width: 100%; font: inherit; }
+.line { display: block; padding: 0 16px; white-space: pre; }
+pre.removed { padding: 16px; white-space: pre-wrap; }
+
+article blockquote { padding: 0 1em; color: var(--fg-muted); border-left: 0.25em solid var(--border); }
+article blockquote > :last-child { margin-bottom: 0; }
+.alert { --tone: var(--accent); padding: 8px 16px; color: var(--fg); border-left-color: var(--tone); }
+.alert::before { content: attr(data-title); font-weight: 600; color: var(--tone); }
+.alert-tip { --tone: var(--green); }
+.alert-important { --tone: var(--purple); }
+.alert-warning { --tone: var(--yellow); }
+.alert-caution { --tone: var(--red); }
+
+/* Changes: a thin bar beside the block and underlined words, never a tinted background. */
+:is(.added, .edited, .removed) { --bar: var(--green); }
+.removed { --bar: var(--red); color: var(--fg-muted); text-decoration: line-through; }
+:is(.added, .edited, .removed):not(tr, .line) { position: relative; }
+:is(.added, .edited, .removed):not(tr, .line)::before { content: ""; position: absolute; inset: 0 auto 0 -12px; width: 2px; background: var(--bar); }
+/* Left of the bullet. */
+li:is(.added, .edited, .removed):not(tr, .line)::before { left: -28px; }
+.line:is(.added, .edited, .removed), tr:is(.added, .edited, .removed) > :first-child { box-shadow: inset 2px 0 0 var(--bar); }
+.word-added { text-decoration: underline 2px var(--green); text-underline-offset: 4px; }
+.word-removed { color: var(--fg-muted); text-decoration: line-through var(--red); }
+.word-removed + .word-added { margin-left: 0.25em; }
+.hide-changes :is(.added, .edited)::before { display: none; }
+.hide-changes .line, .hide-changes tr > :first-child { box-shadow: none !important; }
+.hide-changes .word-added { margin: 0; text-decoration: none; }
+.hide-changes .word-removed, .hide-changes .removed:not(:has(.slot)) { display: none; }
+
+/* The text the "+" button would comment on, in the color GitHub gives selected lines. */
+::highlight(gh-mdma-target) { background: var(--bgColor-attention-muted, #fff8c5); }
+
+/* Room for GitHub's threads and comment forms, which are shown over it. */
+.slot { margin: 8px 0 18px; }
+.slot-row > td { padding: 0 !important; border: 0 !important; }
+.slot-row .slot { margin: 6px 0; }
+
+/* Code colours, from GitHub's own theme */
+.hljs-comment, .hljs-quote { color: var(--color-prettylights-syntax-comment, #59636e); }
+.hljs-keyword, .hljs-selector-tag, .hljs-type { color: var(--color-prettylights-syntax-keyword, #cf222e); }
+.hljs-string, .hljs-regexp, .hljs-addition { color: var(--color-prettylights-syntax-string, #0a3069); }
+.hljs-number, .hljs-literal, .hljs-attr, .hljs-attribute, .hljs-variable, .hljs-meta { color: var(--color-prettylights-syntax-constant, #0550ae); }
+.hljs-title, .hljs-section, .hljs-built_in { color: var(--color-prettylights-syntax-entity, #6639ba); }
+.hljs-name, .hljs-tag { color: var(--color-prettylights-syntax-entity-tag, #0550ae); }
+.hljs-deletion { color: var(--red); }

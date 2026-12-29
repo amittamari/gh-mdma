@@ -1,0 +1,103 @@
+import { createHash } from "node:crypto";
+import type { BrowserContext } from "@playwright/test";
+import { diffLines } from "diff";
+import { buildSync } from "esbuild";
+
+// Serves a stand-in for GitHub's page (see github-page.jsx) and the data the extension reads.
+
+export interface FixtureFile {
+  path: string;
+  before: string;
+  after: string;
+  /** What the diff shows, when that is not the latest version. */
+  onPage?: string;
+  /** Lines GitHub leaves out of the diff at first. */
+  isFar?: (line: number) => boolean;
+  /** Comments by line, such as `R10`. */
+  threads?: Record<string, string[]>;
+}
+
+export interface Fixture {
+  files: FixtureFile[];
+  split?: boolean;
+  isCollapsed?: boolean;
+  /** Shown on comments. */
+  author?: string;
+  css?: string;
+  /** HTML above the files. */
+  header?: string;
+}
+
+export const boxId = (path: string) => `diff-${createHash("sha256").update(path).digest("hex")}`;
+
+function rowsOf({ before, after, onPage = after, isFar = () => false }: FixtureFile) {
+  let left = 0;
+  let right = 0;
+  return diffLines(before, onPage).flatMap((part) =>
+    part.value
+      .replace(/\n$/, "")
+      .split("\n")
+      .map((text) => {
+        if (!part.added) left++;
+        if (!part.removed) right++;
+        return {
+          key: `${left}-${right}-${part.added ? "a" : part.removed ? "d" : "c"}`,
+          text,
+          mark: part.added ? "+" : part.removed ? "-" : "",
+          left: part.added ? null : left,
+          right: part.removed ? null : right,
+          isFar: !part.added && !part.removed && isFar(right),
+        };
+      }),
+  );
+}
+
+export async function serve(context: BrowserContext, fixture: Fixture) {
+  const { files, split = false, isCollapsed = false, author, css = "", header = "" } = fixture;
+  const script = buildSync({
+    entryPoints: ["e2e/github-page.jsx"],
+    bundle: true,
+    write: false,
+    jsx: "automatic",
+    define: { "process.env.NODE_ENV": '"production"' },
+  }).outputFiles[0]!.text;
+  const data = {
+    split,
+    isCollapsed,
+    author,
+    files: files.map((file) => ({
+      path: file.path,
+      digest: boxId(file.path).slice("diff-".length),
+      rows: rowsOf(file),
+      threads: file.threads,
+    })),
+  };
+  const changes = {
+    payload: {
+      pullRequestsChangesRoute: {
+        comparison: { fullDiff: { baseOid: "base1", headOid: "head1" } },
+        diffSummaries: files.map(({ path, before }) => ({
+          path,
+          changeType: before ? "MODIFIED" : "ADDED",
+        })),
+      },
+    },
+  };
+  await context.route("**/*", (route) => {
+    const request = route.request();
+    const { pathname } = new URL(request.url());
+    const [, version, path] = /\/_styled\/(base1|head1)\/(.+)$/.exec(pathname) ?? [];
+    const file = files.find((file) => file.path === path);
+    if (file) {
+      const rawLines = (version === "base1" ? file.before : file.after).split("\n");
+      return route.fulfill({ json: { payload: { x: { StyledBlob: { rawLines } } } } });
+    }
+    if (pathname === "/page.js") return route.fulfill({ contentType: "text/javascript", body: script });
+    if (request.headers().accept === "application/json") return route.fulfill({ json: changes });
+    return route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><meta charset="utf-8"><style>${css}</style><body>${header}<div id="root"></div>
+        <script>window.fixture = ${JSON.stringify(data)}</script><script src="/page.js"></script>`,
+    });
+  });
+}

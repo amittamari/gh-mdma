@@ -1,0 +1,44 @@
+/* Added to GitHub's page. Hides its diff table under the reader, except for the boxes with
+   threads and comment forms, which the reader positions through the variables on their cell. */
+[data-mdma-reading] > table[data-diff-anchor] {
+  position: absolute !important;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+}
+[data-mdma-reading] > table[data-diff-anchor] td {
+  position: static !important;
+}
+[data-mdma-reading] > table[data-diff-anchor] [data-inline-markers] {
+  position: absolute !important;
+  top: var(--mdma-top, 0);
+  left: var(--mdma-left, 0);
+  width: var(--mdma-width, 100%);
+  margin: 0 !important;
+  padding: 0 !important;
+  visibility: visible;
+}
+[data-mdma-reading] [data-inline-markers] > :first-child {
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+gh-mdma-view { display: block; }
+gh-mdma-view[hidden] { display: none; }
+
+.gh-mdma-toggle {
+  flex: none;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--fgColor-default);
+  background: var(--button-default-bgColor-rest, var(--bgColor-muted));
+  border: 1px solid var(--borderColor-default);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.gh-mdma-toggle[aria-pressed="true"] {
+  color: var(--fgColor-accent);
+  border-color: var(--borderColor-accent-emphasis, currentColor);
+}
