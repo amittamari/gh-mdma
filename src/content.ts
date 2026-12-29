@@ -14,18 +14,22 @@ import pageCss from "./page.css";
 import { loadSettings } from "./settings";
 import { type FileSources, mountView, type View } from "./view";
 
+/** `auto` until the viewer presses the button or the settings decide. */
+type Choice = "auto" | "on" | "off";
+
 interface FileState {
   button: HTMLButtonElement;
   label: HTMLElement;
   view: View | null;
   isLoading: boolean;
-  /** `auto` until the viewer presses the button or the settings decide. */
-  choice: "auto" | "on" | "off";
+  choice: Choice;
 }
 
 /** What is loaded for the current page. Replaced when GitHub navigates to another one. */
 class Page {
   readonly files = new Map<HTMLElement, FileState>();
+  /** What the viewer chose, by the id of the file's box, which GitHub may replace. */
+  readonly choices = new Map<string, Choice>();
   private comparison: Promise<Comparison> | null = null;
   private readonly sources = new Map<string, Promise<FileSources>>();
 
@@ -104,9 +108,9 @@ async function show(owner: Page, container: HTMLElement, state: FileState) {
     ) {
       return;
     }
-    // The page may have moved on while loading.
+    // The page may have moved on while loading, or have a new box for the file.
     const table = container.querySelector<HTMLElement>(TABLE);
-    if (page !== owner || state.choice === "off" || !table) return;
+    if (page !== owner || !container.isConnected || state.choice === "off" || !table) return;
     setView(state, mountView(owner.pr, comparison, sources, container, table));
     state.button.title = "Switch between the reader and GitHub's diff";
   } catch (error) {
@@ -124,10 +128,26 @@ function addFile(owner: Page, container: HTMLElement): FileState {
   const label = h("span", { textContent: "Reader" });
   const button = h("button", { type: "button", className: "gh-mdma-toggle" }, icon("book"), label);
   button.setAttribute("aria-pressed", "false");
-  const state: FileState = { button, label, view: null, isLoading: false, choice: "auto" };
+  const choice = owner.choices.get(container.id) ?? "auto";
+  const state: FileState = { button, label, view: null, isLoading: false, choice };
+  const opposite = () => (state.view ? "off" : "on");
+  // Until its page has started, GitHub replaces the box as soon as it is pressed, even before
+  // `mousedown`, and there is no click. The new box finds the choice made here.
+  button.onpointerdown = (event) => {
+    if (event.button !== 0) return;
+    const before = owner.choices.get(container.id) ?? "auto";
+    owner.choices.set(container.id, opposite());
+    // Still here, so there will be a click, unless the pointer was moved away.
+    const release = () => button.isConnected && owner.choices.set(container.id, before);
+    window.addEventListener("pointerup", release, { capture: true, once: true });
+  };
+  button.onkeydown = ({ key }) => {
+    if (key === "Enter" || key === " ") owner.choices.set(container.id, opposite());
+  };
   button.onclick = () => {
     label.textContent = "Reader";
-    state.choice = state.view ? "off" : "on";
+    state.choice = opposite();
+    owner.choices.set(container.id, state.choice);
     if (state.choice === "off") {
       setView(state, null);
       return;
