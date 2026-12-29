@@ -195,7 +195,8 @@ test("suggests an edit to the selected lines", async () => {
   await page.screenshot({ path: "test-results/suggest.png" });
   await plan().getByRole("button", { name: "Suggest an edit to lines 9–10" }).click();
   await expect(form()).toContainText("lines R9 to R10");
-  await expect(form().locator("textarea")).toBeFocused();
+  // GitHub focuses its form before the reader has filled it in.
+  await expect(form().locator("textarea")).toHaveValue(/^```suggestion/);
   await page.keyboard.type("!");
   const text = "```suggestion\n- Fast to load\n- Pretty!\n```\n";
   await expect(form().locator("textarea")).toHaveValue(text);
