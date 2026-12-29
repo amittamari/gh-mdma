@@ -4,7 +4,9 @@ import {
   type Comparison,
   isMarkdown,
   loadComparison,
+  loadProxiedImages,
   loadSource,
+  mayNeedProxy,
   parseFilesTab,
   type PullRequest,
 } from "./github";
@@ -62,9 +64,24 @@ class Page {
         file.change === "ADDED" ? null : loadSource(this.pr, baseOid, file.basePath),
         file.change === "REMOVED" ? null : loadSource(this.pr, headOid, file.path),
       ]);
-      return { file, base, head };
+      const [baseImages, headImages] = await Promise.all([
+        this.loadImages(base, baseOid, file.basePath),
+        this.loadImages(head, headOid, file.path),
+      ]);
+      return { file, base, head, proxiedImages: { base: baseImages, head: headImages } };
     }
     throw new Error("GitHub's data does not list this file.");
+  }
+
+  private async loadImages(source: string | null, oid: string, path: string) {
+    if (source === null || !mayNeedProxy(source)) return new Map<string, string>();
+    try {
+      return await loadProxiedImages(this.pr, oid, path);
+    } catch (error) {
+      // The images are shown as links instead.
+      console.warn("gh-mdma:", error);
+      return new Map<string, string>();
+    }
   }
 }
 

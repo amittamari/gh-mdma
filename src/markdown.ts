@@ -3,7 +3,7 @@ import hljs from "highlight.js/lib/common";
 import MarkdownIt, { type StateBlock, type StateCore, type Token } from "markdown-it";
 import { full as emoji } from "markdown-it-emoji";
 import footnote from "markdown-it-footnote";
-import type { LineRange, Side } from "./github";
+import type { LineRange, ProxiedImages, Side } from "./github";
 
 /** A rendered element that comes from known source lines (1-based, inclusive). */
 export interface Block extends LineRange {
@@ -25,6 +25,8 @@ export interface RenderOptions {
   linkBase: string;
   imageBase: string;
   repoRoot: { link: string; image: string };
+  /** For images from other sites. Those without one become links. */
+  proxiedImages: ProxiedImages;
 }
 
 export const BLOCK_ATTRIBUTE = "data-mdma";
@@ -167,7 +169,7 @@ const isGitHubImage = (url: URL) =>
 function fixImage(image: HTMLImageElement, options: RenderOptions) {
   const src = image.getAttribute("src") ?? "";
   const resolved = resolveUrl(src, options.imageBase, options.repoRoot.image);
-  const url = resolved ? new URL(resolved) : null;
+  const url = resolved ? new URL(options.proxiedImages.get(resolved) ?? resolved) : null;
   if (url && isGitHubImage(url)) {
     if (url.hostname === "github.com") {
       url.pathname = url.pathname.replace(/^(\/[^/]+\/[^/]+)\/blob\//, "$1/raw/");

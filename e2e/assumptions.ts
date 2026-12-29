@@ -75,6 +75,23 @@ export async function checkAssumptions(page: Page, report: (result: Result) => v
     if (base.join("\n") === head.join("\n")) throw new Error("Both versions have the same text.");
   });
 
+  await check("The blob route answers with the rendered file and its proxied images", async () => {
+    // Found without the extension's code, so that finding none there is noticed.
+    const [, original] =
+      /!\[[^\]]*\]\((https?:\/\/(?!github\.com|[\w.-]*githubusercontent\.com)[^\s)]+)/.exec(
+        head.join("\n"),
+      ) ?? [];
+    const isFound = await page.evaluate(
+      async ({ oid, path, original }) => {
+        const images = await mdma.loadProxiedImages(mdma.parseFilesTab(location.href)!, oid, path);
+        return !original || images.has(new URL(original).href);
+      },
+      { oid: comparison.headOid, path: file.path, original },
+    );
+    if (!isFound) throw new Error(`There is no proxied address for ${original}.`);
+    if (!original) return "no images from other sites in this file";
+  });
+
   await check("Every file has a header", () => page.locator(HEADER).first().waitFor({ timeout: 15_000 }));
 
   const id = await page.evaluate(async (path) => {

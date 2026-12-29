@@ -10,6 +10,7 @@ function setUp(source: string) {
     linkBase: url,
     imageBase: url,
     repoRoot: { link: url, image: url },
+    proxiedImages: new Map(),
   });
   const host = document.createElement("div");
   host.append(content);

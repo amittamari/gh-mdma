@@ -9,6 +9,7 @@ const render = (source: string, side: "base" | "head") =>
     linkBase: url,
     imageBase: url,
     repoRoot: { link: url, image: url },
+    proxiedImages: new Map(),
   });
 
 function compare(before: string, after: string) {

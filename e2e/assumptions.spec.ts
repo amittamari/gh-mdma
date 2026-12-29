@@ -4,7 +4,7 @@ import { serve } from "./fixture";
 
 // Runs the live check on the stand-in, which has to meet the same assumptions as GitHub.
 
-const BEFORE = `# Plan\n\n${Array.from({ length: 12 }, (_, i) => `Line ${i}.`).join("\n\n")}\n`;
+const BEFORE = `# Plan\n\n![Build](https://img.example/build.svg)\n\n${Array.from({ length: 12 }, (_, i) => `Line ${i}.`).join("\n\n")}\n`;
 const AFTER = BEFORE.replace("Line 3.", "Line three.");
 
 let context: BrowserContext;

@@ -5,6 +5,7 @@ import {
   fileUrl,
   type LineRange,
   type MarkdownFile,
+  type ProxiedImages,
   type PullRequest,
   type Side,
 } from "./github";
@@ -29,6 +30,7 @@ export interface FileSources {
   file: MarkdownFile;
   base: string | null;
   head: string | null;
+  proxiedImages: Record<Side, ProxiedImages>;
 }
 
 interface Target extends LineRange {
@@ -66,7 +68,7 @@ function insertBelow(element: Element, slot: HTMLElement): HTMLElement {
   return slot;
 }
 
-function render(pr: PullRequest, comparison: Comparison, { file, base, head }: FileSources) {
+function render(pr: PullRequest, comparison: Comparison, { file, base, head, proxiedImages }: FileSources) {
   const renderSide = (source: string, side: Side, path: string): RenderedDocument => {
     const oid = side === "base" ? comparison.baseOid : comparison.headOid;
     const root = (route: "blob" | "raw") => fileUrl(pr, route, oid, "").replace(/\/$/, "");
@@ -75,6 +77,7 @@ function render(pr: PullRequest, comparison: Comparison, { file, base, head }: F
       linkBase: fileUrl(pr, "blob", oid, path),
       imageBase: fileUrl(pr, "raw", oid, path),
       repoRoot: { link: root("blob"), image: root("raw") },
+      proxiedImages: proxiedImages[side],
     });
   };
   const baseDocument = base === null ? null : renderSide(base, "base", file.basePath);

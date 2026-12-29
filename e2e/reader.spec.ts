@@ -63,6 +63,8 @@ const NEW = "# New file\n\nHello there.\n\n## Next\n\nMore text.";
 
 const LONG = `# Long file\n\n${Array.from({ length: 20 }, (_, i) => `Line ${i}.`).join("\n\n")}\n`;
 
+const BADGES = "# Badges\n\n![Build](https://img.example/build.svg) ![Icon](icon.png)";
+
 const CSS = `
 :root { --fontStack-sansSerif: "Mona Sans VF", sans-serif; --fontStack-monospace: Menlo, monospace; }
 body { margin: 16px; font-family: sans-serif; }
@@ -71,7 +73,7 @@ body { margin: 16px; font-family: sans-serif; }
 let context: BrowserContext;
 let page: Page;
 
-async function open({ split = false, isCollapsed = false, planOnPage = HEAD, width = 1500 } = {}) {
+async function open({ split = false, isCollapsed = false, planOnPage = HEAD, width = 1500, hasNoRendered = false } = {}) {
   context = await chromium.launchPersistentContext("", {
     channel: "chromium",
     viewport: { width, height: 900 },
@@ -80,6 +82,7 @@ async function open({ split = false, isCollapsed = false, planOnPage = HEAD, wid
   await serve(context, {
     split,
     isCollapsed,
+    hasNoRendered,
     css: CSS,
     files: [
       { path: "docs/new.md", before: "", after: NEW },
@@ -93,6 +96,7 @@ async function open({ split = false, isCollapsed = false, planOnPage = HEAD, wid
         threads: { R10: ["Nice list"] },
       },
       { path: "docs/long.md", before: LONG, after: LONG.replace("Line 7.", "Line seven.") },
+      { path: "docs/badges.md", before: "", after: BADGES },
       { path: "src/a.ts", before: "a", after: "b" },
     ],
   });
@@ -373,6 +377,23 @@ test("comments on one line of a paragraph", async () => {
   await page.screenshot({ path: "test-results/quote.png" });
   await form().getByRole("button", { name: "Start a review" }).click();
   expect(await posted()).toMatchObject({ text: "> line of its own\n\nWhich one?" });
+});
+
+test("shows images from other sites through GitHub's proxy", async () => {
+  await open();
+  const image = box("docs/badges.md").locator('article img[alt="Build"]');
+  await expect(image).toHaveAttribute("src", /^https:\/\/camo\.githubusercontent\.com\//);
+  await image.scrollIntoViewIfNeeded();
+  await expect(async () => {
+    expect(await image.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(80);
+  }).toPass({ timeout: 5000 });
+});
+
+test("shows images as links when GitHub does not give their proxy", async () => {
+  await open({ hasNoRendered: true });
+  const badges = box("docs/badges.md").locator("article");
+  await expect(badges.getByRole("link", { name: "Build" })).toHaveAttribute("href", "https://img.example/build.svg");
+  await expect(badges.locator("img")).toHaveCount(1);
 });
 
 test("offers the line that a row of text starts with", async () => {

@@ -9,7 +9,7 @@
 import { chromium } from "@playwright/test";
 import { checkAssumptions } from "./assumptions.ts";
 
-const { CHECK_PROFILE, CHECK_PR = "https://github.com/github/docs/pull/47066" } = process.env;
+const { CHECK_PROFILE, CHECK_PR = "https://github.com/avelino/awesome-go/pull/6703" } = process.env;
 if (!CHECK_PROFILE) throw new Error("Set CHECK_PROFILE to a folder for the browser profile.");
 const isSigningIn = process.argv.includes("--sign-in");
 

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { parseComparison, parseFilesTab } from "../src/github";
+import { mayNeedProxy, parseComparison, parseFilesTab, parseProxiedImages } from "../src/github";
 
 const route = (extra: object) => ({
   payload: {
@@ -50,4 +50,21 @@ it("uses the commits being shown rather than the whole pull request", () => {
 
 it("rejects data it does not understand", () => {
   expect(() => parseComparison({ payload: {} })).toThrow(/unexpected shape/);
+});
+
+it("finds the proxied address of an image, only on GitHub's proxy", () => {
+  const camo = "https://camo.githubusercontent.com/1/2";
+  const images = parseProxiedImages(`
+    <img src="${camo}" data-canonical-src="https://img.example/a.svg?x=1&amp;y=2">
+    <img src="https://tracker.example/b.png" data-canonical-src="https://img.example/b.png">
+    <img src="${camo}" data-canonical-src="not an address">
+    <img src="/o/r/raw/sha/c.png">`);
+  expect([...images]).toEqual([["https://img.example/a.svg?x=1&y=2", camo]]);
+});
+
+it("needs the proxy only for files that may have images from other sites", () => {
+  expect(mayNeedProxy("![a](https://img.example/a.png)")).toBe(true);
+  expect(mayNeedProxy('<IMG src="//img.example/a.png">')).toBe(true);
+  expect(mayNeedProxy("![a](a.png)")).toBe(false);
+  expect(mayNeedProxy("[a](https://example.com)")).toBe(false);
 });
