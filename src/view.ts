@@ -8,6 +8,7 @@ import {
   type PullRequest,
   type Side,
 } from "./github";
+import { icon } from "./icons";
 import { type Block, BLOCK_ATTRIBUTE, type RenderedDocument, renderMarkdown } from "./markdown";
 import {
   collapsedCells,
@@ -43,6 +44,10 @@ export interface View {
 }
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+function iconButton(name: Parameters<typeof icon>[0], label: string) {
+  return h("button", { type: "button", className: "icon", title: label, ariaLabel: label }, icon(name));
+}
 
 /** Adds an element below a block, in the form its parent allows. */
 function insertBelow(element: Element, slot: HTMLElement): HTMLElement {
@@ -103,24 +108,30 @@ export function mountView(
 
   const article = h("article", {}, content);
   const outline = h("nav", { ariaLabel: "Outline" });
-  const previous = h("button", { type: "button", textContent: "↑", title: "Previous change" });
-  const next = h("button", { type: "button", textContent: "↓", title: "Next change" });
-  const toggle = h("input", { type: "checkbox", checked: true });
+  const previous = iconButton("chevronUp", "Previous change");
+  const next = iconButton("chevronDown", "Next change");
+  const toggle = iconButton("eye", "Hide changes");
   const tools = h("div", { className: "tools" });
-  const add = h("button", {
-    type: "button",
-    className: "add",
-    textContent: "+",
-    hidden: true,
-  });
-  const addSelection = h("button", { type: "button", className: "add-selection", hidden: true });
+  const add = h("button", { type: "button", className: "add", hidden: true }, icon("plus"));
+  const quotedLines = h("span", { className: "lines" });
+  const addSelection = h(
+    "button",
+    { type: "button", className: "add-selection", hidden: true },
+    icon("quote"),
+    "Quote",
+    quotedLines,
+  );
   const aside = h("aside", {}, tools, outline);
   const notice =
     hidden > 0 &&
-    h("p", {
-      className: "notice",
-      textContent: `${plural(hidden, "changed line")} can't be seen here (such as HTML comments or link definitions). Check the source diff.`,
-    });
+    h(
+      "p",
+      { className: "notice" },
+      icon("info"),
+      h("span", {
+        textContent: `${plural(hidden, "changed line")} can't be seen here, such as HTML comments or link definitions. Check the source diff.`,
+      }),
+    );
   const root = h(
     "div",
     { className: "view" },
@@ -289,10 +300,12 @@ export function mountView(
     hovered = { side: block.side, start, end, element };
     hoveredText = line?.range ?? null;
     const area = root.getBoundingClientRect();
-    add.style.top = `${(rect ?? element.getBoundingClientRect()).top - area.top}px`;
-    add.style.left = `${article.getBoundingClientRect().left - area.left - 34}px`;
-    add.title = `Comment on ${nameLines(hovered)}`;
     add.hidden = false;
+    // Centered on the row of text.
+    const top = rect ? rect.top + (rect.height - add.offsetHeight) / 2 : element.getBoundingClientRect().top;
+    add.style.top = `${top - area.top}px`;
+    add.style.left = `${article.getBoundingClientRect().left - area.left - 40}px`;
+    add.title = add.ariaLabel = `Comment on ${nameLines(hovered)}`;
   });
   root.addEventListener("mouseleave", hideAdd);
   add.onmouseenter = () => {
@@ -339,12 +352,13 @@ export function mountView(
         element: picked.at(-1)!,
         quote: quote(range, parts),
       },
-      rect: range.getBoundingClientRect(),
+      // The selection's last row of text.
+      rect: [...range.getClientRects()].at(-1) ?? range.getBoundingClientRect(),
     };
   }
 
   root.addEventListener("mouseup", (event) => {
-    if (event.target === addSelection) return;
+    if (addSelection.contains(event.target as Node)) return;
     // The browser updates the selection after this event.
     setTimeout(() => {
       const found = targetFromSelection();
@@ -352,9 +366,15 @@ export function mountView(
       addSelection.hidden = !found;
       if (!found) return;
       const area = root.getBoundingClientRect();
-      addSelection.textContent = `Quote and comment on ${nameLines(found.target)}`;
-      addSelection.style.top = `${found.rect.bottom - area.top + 6}px`;
-      addSelection.style.left = `${found.rect.left - area.left}px`;
+      quotedLines.textContent = nameLines(found.target);
+      addSelection.title = addSelection.ariaLabel = `Quote and comment on ${nameLines(found.target)}`;
+      // Ends where the selection does, but stays within the text column.
+      const left = Math.max(
+        article.getBoundingClientRect().left,
+        found.rect.right - addSelection.offsetWidth,
+      );
+      addSelection.style.top = `${found.rect.bottom - area.top + 8}px`;
+      addSelection.style.left = `${left - area.left}px`;
     });
   });
   addSelection.onclick = () => selected && comment(selected);
@@ -376,7 +396,10 @@ export function mountView(
         heading === element ||
         heading.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING,
     );
-  const threadCounts = headings.map(() => h("span", { hidden: true }));
+  const threadCounts = headings.map(() => {
+    const number = h("span");
+    return { number, label: h("span", { className: "threads", hidden: true }, icon("comment"), number) };
+  });
 
   function buildOutline() {
     const top = Math.min(...headings.map((heading) => Number(heading.tagName[1])));
@@ -394,10 +417,11 @@ export function mountView(
           "button",
           { type: "button", onclick: () => heading.scrollIntoView({ block: "start" }) },
           h("span", { className: "name", textContent: name.textContent }),
-          count > 0 && h("span", { className: "dot", title: plural(count, "change") }),
-          threadCounts[i]!,
+          threadCounts[i]!.label,
         );
-        link.style.paddingLeft = `${8 + (Number(heading.tagName[1]) - top) * 12}px`;
+        link.title = [name.textContent, count > 0 && plural(count, "change")].filter(Boolean).join(", ");
+        link.classList.toggle("changed", count > 0);
+        link.style.paddingLeft = `${12 + (Number(heading.tagName[1]) - top) * 12}px`;
         return link;
       }),
     );
@@ -417,9 +441,9 @@ export function mountView(
       ).length;
     }
     counts.forEach((count, i) => {
-      const label = threadCounts[i]!;
+      const { label, number } = threadCounts[i]!;
       label.hidden = count === 0;
-      label.textContent = `💬 ${count}`;
+      number.textContent = String(count);
       label.title = plural(count, "comment thread");
     });
   }
@@ -435,8 +459,10 @@ export function mountView(
   }
   previous.onclick = () => goToChange(-1);
   next.onclick = () => goToChange(1);
-  toggle.onchange = () => {
-    root.classList.toggle("hide-changes", !toggle.checked);
+  toggle.onclick = () => {
+    const isHidden = root.classList.toggle("hide-changes");
+    toggle.replaceChildren(icon(isHidden ? "eyeClosed" : "eye"));
+    toggle.title = toggle.ariaLabel = isHidden ? "Show changes" : "Hide changes";
     placeBoxes();
   };
   if (changes.length > 0) {
@@ -444,7 +470,7 @@ export function mountView(
       h("span", { className: "count", textContent: plural(changes.length, "change") }),
       previous,
       next,
-      h("label", {}, toggle, " Show"),
+      toggle,
     );
   }
   tools.hidden = changes.length === 0;

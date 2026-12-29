@@ -108,7 +108,7 @@ const posted = () => page.evaluate(() => (window as any).posted);
 
 async function commentOn(selector: string) {
   await plan().locator(selector).hover();
-  await plan().getByRole("button", { name: "+", exact: true }).click();
+  await plan().getByRole("button", { name: /^Comment on line/ }).click();
   await expect(form().locator("textarea")).toBeFocused();
 }
 
@@ -143,7 +143,7 @@ for (const split of [false, true]) {
       await expect(plan().locator(".line").first()).toHaveCSS("font-family", "Menlo, monospace");
       await expect(box("src/a.ts").locator("gh-mdma-view")).toHaveCount(0);
       await expect(plan().locator(".word-added")).toContainText(["second", "April"]);
-      await expect(plan().locator("nav button").nth(1)).toContainText("💬 1");
+      await expect(plan().locator("nav button").nth(1).locator(".threads")).toHaveText("1");
       await expectBelow("li:has-text('Pretty')", plan().locator("[data-marker-id='0']"));
       await page.screenshot({ path: `test-results/${split ? "split" : "unified"}.png`, fullPage: true });
     });
@@ -194,7 +194,7 @@ test("expands the diff to comment on a line GitHub left out", async () => {
 test("refuses to comment when the page shows another version", async () => {
   await open({ planOnPage: HEAD.replace("# Launch plan", "# Older title") });
   await plan().locator("article h1").hover();
-  await plan().getByRole("button", { name: "+", exact: true }).click();
+  await plan().getByRole("button", { name: /^Comment on line/ }).click();
   await expect(plan().getByRole("alert")).toContainText("Reload to comment");
   await expect(form()).toHaveCount(0);
 });
@@ -274,7 +274,7 @@ test("shows collapsed threads, and new ones after submitting", async () => {
   await form().locator("textarea").fill("Is 1s realistic?");
   await form().getByRole("button", { name: "Start a review" }).click();
   await expectBelow("tr.edited", plan().getByText("Is 1s realistic?"));
-  await expect(plan().locator("nav button").nth(1)).toContainText("💬 2");
+  await expect(plan().locator("nav button").nth(1).locator(".threads")).toHaveText("2");
 });
 
 test("comments on one line of a paragraph", async () => {

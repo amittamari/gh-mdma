@@ -8,7 +8,7 @@ A Chrome extension for reading and reviewing Markdown in GitHub pull requests. T
 
 It shows the rendered document right in the **Files changed** tab, in a centered column, and lets you comment on it with GitHub's own comment box.
 
-https://github.com/user-attachments/assets/0cee4c7b-fab1-4bc3-a8dd-f8b97bf00d60
+https://github.com/user-attachments/assets/a19bf390-fec2-4087-8fd4-8482225eef17
 
 <sub>Recorded on a real pull request.</sub>
 

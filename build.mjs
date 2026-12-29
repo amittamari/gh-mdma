@@ -7,7 +7,7 @@ const options = {
   minify: true,
   format: "iife",
   target: "chrome120",
-  loader: { ".css": "text" },
+  loader: { ".css": "text", ".svg": "text" },
   outdir: "dist",
   logLevel: "info",
   metafile: true,

@@ -8,6 +8,7 @@ import {
   parseFilesTab,
   type PullRequest,
 } from "./github";
+import { icon } from "./icons";
 import { HEADER, TABLE } from "./native";
 import pageCss from "./page.css";
 import { loadSettings } from "./settings";
@@ -15,6 +16,7 @@ import { type FileSources, mountView, type View } from "./view";
 
 interface FileState {
   button: HTMLButtonElement;
+  label: HTMLElement;
   view: View | null;
   isLoading: boolean;
   /** `auto` until the viewer presses the button or the settings decide. */
@@ -112,22 +114,19 @@ async function show(owner: Page, container: HTMLElement, state: FileState) {
     owner.forget(container.id);
     state.choice = "off";
     state.button.title = `Could not open: ${error instanceof Error ? error.message : error}`;
-    state.button.textContent = "Reader failed, retry";
+    state.label.textContent = "Reader failed, retry";
   } finally {
     state.isLoading = false;
   }
 }
 
 function addFile(owner: Page, container: HTMLElement): FileState {
-  const button = h("button", {
-    type: "button",
-    className: "gh-mdma-toggle",
-    textContent: "Reader",
-  });
+  const label = h("span", { textContent: "Reader" });
+  const button = h("button", { type: "button", className: "gh-mdma-toggle" }, icon("book"), label);
   button.setAttribute("aria-pressed", "false");
-  const state: FileState = { button, view: null, isLoading: false, choice: "auto" };
+  const state: FileState = { button, label, view: null, isLoading: false, choice: "auto" };
   button.onclick = () => {
-    button.textContent = "Reader";
+    label.textContent = "Reader";
     state.choice = state.view ? "off" : "on";
     if (state.choice === "off") {
       setView(state, null);

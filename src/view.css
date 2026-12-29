@@ -9,6 +9,7 @@
   --red: var(--fgColor-danger, #d1242f);
   --yellow: var(--fgColor-attention, #9a6700);
   --purple: var(--fgColor-done, #8250df);
+  --hover: var(--control-transparent-bgColor-hover, #818b981a);
   --sans: var(--fontStack-sansSerif, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif);
   --mono: var(--fontStack-monospace, ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace);
   /* GitHub's page header and the file's own header stay on top while scrolling. */
@@ -44,9 +45,8 @@ aside {
   overflow-y: auto;
   padding: 0 48px 0 16px;
 }
-.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 12px; color: var(--fg-muted); }
-.tools label { cursor: pointer; }
-.count { width: 100%; }
+.tools { display: flex; align-items: center; margin-bottom: 8px; font-size: 12px; color: var(--fg-muted); }
+.count { flex: 1; }
 
 @container (max-width: 1180px) {
   .view { grid-template-columns: 224px minmax(0, 1fr); }
@@ -58,48 +58,73 @@ aside {
   .view { display: block; padding-top: 16px; }
   .document { padding: 0 24px 0 44px; }
   aside { position: static; max-width: none; padding: 0 24px 0 44px; }
+  .tools { margin-bottom: 16px; }
   nav { display: none; }
 }
 
-button {
-  font: inherit;
-  color: inherit;
-  padding: 2px 8px;
-  background: var(--bg-muted);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  cursor: pointer;
-}
-button:hover { border-color: var(--fg-muted); }
-button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+svg { display: block; flex: none; }
 
+.icon { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; color: var(--fg-muted); border-radius: 6px; }
+.icon:hover { color: var(--fg); background: var(--hover); }
+
+/* A rail beside the outline, marked where sections changed like the text is. */
 nav button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  font-size: 12px;
+  text-align: left;
+  color: var(--fg-muted);
+  border-radius: 0 6px 6px 0;
+}
+nav button::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 1px; background: var(--borderColor-muted, var(--border)); }
+nav .changed::before { width: 2px; background: var(--green); }
+nav button:hover { color: var(--fg); background: var(--hover); }
+.name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.threads { display: flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.threads svg { width: 12px; height: 12px; }
+
+/* Like GitHub's own button on a diff line. */
+.add {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--fgColor-onEmphasis, #fff);
+  background: var(--bgColor-accent-emphasis, #0969da);
+  border-radius: 6px;
+}
+
+/* Like GitHub's menus. */
+.add-selection {
+  position: absolute;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 6px;
-  width: 100%;
-  padding: 4px 8px;
+  height: 32px;
+  padding: 0 10px;
   font-size: 12px;
-  text-align: left;
-  background: none;
-  border: 0;
-  color: var(--fg-muted);
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--fg);
+  background: linear-gradient(var(--tint, transparent) 0 0) var(--overlay-bgColor, #fff);
+  border-radius: 6px;
+  box-shadow: var(--shadow-floating-small, 0 0 0 1px #d1d9e080, 0 6px 12px -3px #25292e0a, 0 6px 18px 0 #25292e1f);
 }
-nav button:hover { color: var(--fg); background: var(--bg-muted); }
-.name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex: none; }
+.add-selection:hover { --tint: var(--hover); }
+.add-selection svg, .lines { color: var(--fg-muted); }
+.lines { font-weight: 400; font-variant-numeric: tabular-nums; }
 
-.add, .add-selection {
-  position: absolute;
-  z-index: 2;
-  color: var(--fgColor-onEmphasis, #fff);
-  background: var(--bgColor-accent-emphasis, #0969da);
-  border: 0;
-}
-.add { width: 22px; height: 22px; padding: 0; font-weight: 600; line-height: 1; }
-.add-selection { padding: 4px 12px; box-shadow: 0 4px 12px rgb(0 0 0 / 25%); }
-
-.notice { margin: 0 0 24px; padding: 8px 12px; font-size: 13px; color: var(--fg-muted); background: var(--bg-muted); border-radius: 6px; }
+.notice { display: flex; gap: 8px; margin: 0 0 24px; font-size: 12px; line-height: 16px; color: var(--fg-muted); }
 .error { margin: 8px 0; font: 13px/1.5 var(--sans); color: var(--red); white-space: normal; }
 
 /* Document, with the sizes and spacing of GitHub's own rendered Markdown. */

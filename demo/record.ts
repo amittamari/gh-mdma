@@ -171,7 +171,7 @@ await moveTo({ x: text.right - 0.5, y: text.y }, 0.4);
 await page.mouse.up();
 await page.waitForTimeout(100);
 await capture();
-hold(0.1);
+hold(0.4);
 await moveTo(await pointOf(file.getByRole("button", { name: /^Quote and comment/ })), 0.3);
 const form = file.locator('[data-marker-id="new-comment"]');
 await click(() => form.locator("textarea").waitFor());

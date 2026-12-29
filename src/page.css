@@ -27,18 +27,27 @@ gh-mdma-view { display: block; }
 gh-mdma-view[hidden] { display: none; }
 
 .gh-mdma-toggle {
+  display: inline-flex;
   flex: none;
-  padding: 3px 10px;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
   font-size: 12px;
   font-weight: 500;
-  line-height: 20px;
-  color: var(--fgColor-default);
-  background: var(--button-default-bgColor-rest, var(--bgColor-muted));
-  border: 1px solid var(--borderColor-default);
+  white-space: nowrap;
+  color: var(--button-default-fgColor-rest, var(--fgColor-default, #1f2328));
+  background: var(--button-default-bgColor-rest, var(--bgColor-muted, #f6f8fa));
+  border: 1px solid var(--button-default-borderColor-rest, var(--borderColor-default, #d1d9e0));
   border-radius: 6px;
   cursor: pointer;
 }
+.gh-mdma-toggle svg { color: var(--fgColor-muted, #59636e); }
+.gh-mdma-toggle:hover { background: var(--button-default-bgColor-hover, #eff2f5); }
+.gh-mdma-toggle:focus-visible { outline: 2px solid var(--fgColor-accent, #0969da); outline-offset: -1px; }
 .gh-mdma-toggle[aria-pressed="true"] {
-  color: var(--fgColor-accent);
-  border-color: var(--borderColor-accent-emphasis, currentColor);
+  color: var(--fgColor-accent, #0969da);
+  background: var(--bgColor-accent-muted, #ddf4ff);
+  border-color: var(--borderColor-accent-emphasis, #0969da);
 }
+.gh-mdma-toggle[aria-pressed="true"] svg { color: inherit; }

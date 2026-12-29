@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 (alpha)
+
+- The reader's buttons, outline and settings popup now look like GitHub's own, with its icons and colors.
+- The quote button is smaller and appears where the selection ends.
+- The outline marks changed sections with the same bar as the text.
+
 ## 0.2.0 (alpha)
 
 - Small changes stay in GitHub's diff. The reader opens by itself for new files and when at least 20% of the lines changed.
