@@ -63,6 +63,24 @@ const NEW = "# New file\n\nHello there.\n\n## Next\n\nMore text.";
 
 const LONG = `# Long file\n\n${Array.from({ length: 20 }, (_, i) => `Line ${i}.`).join("\n\n")}\n`;
 
+const DIAGRAMS = `# Diagrams
+
+\`\`\`mermaid
+flowchart LR
+A --> B
+\`\`\`
+
+\`\`\`mermaid
+flowchart TB
+C --> D
+D --> E
+\`\`\`
+
+\`\`\`mermaid
+broken
+\`\`\`
+`;
+
 const MATH = `# Math
 
 The mean is $\\bar{x} = \\frac{1}{n} \\sum_i x_i$ and costs $5 or $10.
@@ -113,6 +131,12 @@ async function open({ split = false, isCollapsed = false, planOnPage = HEAD, wid
       },
       { path: "docs/long.md", before: LONG, after: LONG.replace("Line 7.", "Line seven.") },
       { path: "docs/badges.md", before: "", after: BADGES },
+      {
+        path: "docs/diagrams.md",
+        before: DIAGRAMS,
+        after: DIAGRAMS.replace("D --> E", "D --> F").replace("# Diagrams", "# Pictures\n\nMore.\n"),
+        threads: { R7: ["Which B?"] },
+      },
       {
         path: "docs/math.md",
         before: MATH,
@@ -474,6 +498,32 @@ test("leaves keys to GitHub outside the reader, and with modifiers", async () =>
   await page.keyboard.press("Control+e");
   await page.keyboard.press("t");
   expect(await page.evaluate(() => (window as any).keys)).toEqual(["n", "Control", "e", "t"]);
+});
+
+test("draws diagrams, and keeps their source", async () => {
+  await open();
+  const file = box("docs/diagrams.md");
+  await expect(file.locator("article h1").first()).toBeVisible();
+  const [withThread, changed, broken] = [0, 1, 2].map((i) => file.locator(".diagram").nth(i));
+  await withThread!.scrollIntoViewIfNeeded();
+  await expect(withThread!.locator("iframe")).toHaveCSS("height", "150px");
+  await expect(withThread!.frameLocator("iframe").locator("body")).toContainText("A --> B");
+
+  // A thread or a change opens the source. Closing it hides the thread.
+  const thread = file.locator("[data-marker-id]", { hasText: "Which B?" });
+  await expect(thread).toBeVisible();
+  await withThread!.getByText("Source").click();
+  await expect(thread).toBeHidden();
+  await expect(changed!.locator(".line.edited .word-added")).toHaveText("F");
+  await expect(changed!.locator(".line.edited")).toBeVisible();
+
+  // One that can't be drawn says why, and shows its source.
+  await broken!.scrollIntoViewIfNeeded();
+  await expect(broken!.locator(".failure")).toHaveText("This diagram can't be drawn. Parse error on line 1");
+  await expect(broken!.locator("iframe")).toHaveCount(0);
+  await broken!.locator(".line").hover();
+  await file.getByRole("button", { name: /^Comment on line/ }).click();
+  await expect(file.locator("[data-marker-id=new-comment] textarea")).toBeFocused();
 });
 
 test("draws math, and comments on and quotes it", async () => {

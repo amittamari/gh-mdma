@@ -166,6 +166,13 @@ article :is(th, td) { padding: 6px 13px; border: 1px solid var(--border); text-a
 article th { font-weight: var(--base-text-weight-semibold, 600); }
 
 article :not(pre) > code { padding: 0.2em 0.4em; font-family: var(--mono); font-size: 85%; background: var(--bgColor-neutral-muted, #818b981f); border-radius: 6px; }
+.diagram { position: relative; margin: 0 0 16px; }
+.diagram:has(.added, .edited, .removed)::before { content: ""; position: absolute; inset: 0 auto 0 -12px; width: 2px; background: var(--green); }
+.hide-changes .diagram::before { display: none; }
+.drawing { display: block; width: 100%; height: 200px; border: 0; }
+.diagram summary { font-size: 12px; color: var(--fg-muted); cursor: pointer; }
+.diagram pre { margin: 8px 0 0; }
+.failure { font-size: 12px; color: var(--red); white-space: pre-wrap; }
 .math.display { display: block; margin: 0 0 16px; overflow-x: auto; overflow-y: hidden; }
 p > .math.display:last-child { margin-bottom: 0; }
 .math math.tml-display { display: block math; }

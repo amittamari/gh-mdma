@@ -4,6 +4,7 @@
 
 - **Suggest**, next to **Quote**, opens GitHub's comment form with the selected lines as a suggested edit.
 - The reader can be used from the keyboard: move between blocks and changes, comment, quote and suggest. The README lists the keys.
+- Mermaid diagrams are drawn, by GitHub's own viewer. Their source is below them, and open when it has changes or threads.
 - Math is drawn. A changed formula is marked as a whole, and quoted by its source.
 - Images from other sites are shown, through GitHub's own image proxy.
 - Fixed: the buttons for selected text stayed behind when an image above loaded late.

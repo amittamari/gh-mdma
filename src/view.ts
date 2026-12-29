@@ -1,4 +1,5 @@
 import { countHiddenChanges, showChanges } from "./changes";
+import { DIAGRAM, drawDiagrams } from "./diagrams";
 import { h } from "./dom";
 import {
   type Comparison,
@@ -104,6 +105,7 @@ export function mountView(
   table: HTMLElement,
 ): View {
   const { content, blocks, elements, hidden } = render(pr, comparison, sources);
+  const { base, head } = sources;
   const blocksById = new Map(blocks.map((block) => [block.id, block]));
   const lines = {
     base: sources.base?.split("\n") ?? [],
@@ -175,6 +177,9 @@ export function mountView(
 
   function addSlot(cell: HTMLElement, element: Element) {
     removeSlot(cell);
+    for (let box = element.closest("details"); box; box = box.parentElement!.closest("details")) {
+      box.open = true;
+    }
     const slot = h("div", { className: "slot" });
     slots.set(cell, { slot, inserted: insertBelow(element, slot), element });
   }
@@ -198,6 +203,9 @@ export function mountView(
       cell.style.setProperty("--mdma-top", `${rect.top - origin.top}px`);
       cell.style.setProperty("--mdma-left", `${left - origin.left}px`);
       cell.style.setProperty("--mdma-width", `${width}px`);
+      // In a section that the viewer has collapsed.
+      const isShown = slot.checkVisibility();
+      cell.style.setProperty("--mdma-visibility", isShown ? "visible" : "hidden");
     }
   }
 
@@ -440,7 +448,7 @@ export function mountView(
   /** The next one from the focused block, or else from the top of the window. */
   function step(list: Element[], direction: 1 | -1): Element | undefined {
     const from = focusedBlock();
-    const shown = list.filter((element) => element.getClientRects().length > 0);
+    const shown = list.filter((element) => element.checkVisibility());
     const isAfter = (element: Element) =>
       from
         ? Boolean(from.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)
@@ -659,6 +667,12 @@ export function mountView(
   const box = table.parentElement!;
   table.before(host);
   box.setAttribute(READING, "");
+  for (const diagram of article.querySelectorAll(DIAGRAM)) {
+    const isMarked = diagram.querySelector(".added, .edited, .removed") !== null;
+    const details = diagram.querySelector("details");
+    if (details) details.open = isMarked && base !== null && head !== null;
+  }
+  const stopDiagrams = drawDiagrams(article);
   resizes.observe(article);
   boxChanges.observe(table, { childList: true, subtree: true });
   syncBoxes();
@@ -666,6 +680,7 @@ export function mountView(
   return {
     table,
     dispose() {
+      stopDiagrams();
       boxChanges.disconnect();
       resizes.disconnect();
       hideAdd();

@@ -51,6 +51,10 @@ it("draws MathML, and keeps the source of what it can't draw", () => {
   ]);
 });
 
+it("draws formulas with what looks like the end of a comment", () => {
+  expect(render("$a --> b$").content.querySelectorAll("math")).toHaveLength(1);
+});
+
 it("does not let documents bring their own MathML", () => {
   const { content } = render('<math><mtext><img src="x"></mtext></math>\n\nx <math><mi>y</mi></math>');
   expect(content.querySelector("math")).toBeNull();
