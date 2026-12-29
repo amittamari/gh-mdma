@@ -18,7 +18,7 @@ import {
   openCommentForm,
   positionOf,
 } from "./native";
-import { lineRanges, quote, selectedLines } from "./text";
+import { type Insertion, lineRanges, quote, selectedLines, suggestion } from "./text";
 import css from "./view.css";
 
 const SELECTOR = `[${BLOCK_ATTRIBUTE}]`;
@@ -114,11 +114,13 @@ export function mountView(
   const tools = h("div", { className: "tools" });
   const add = h("button", { type: "button", className: "add", hidden: true }, icon("plus"));
   const quotedLines = h("span", { className: "lines" });
+  const addQuote = h("button", { type: "button" }, icon("quote"), "Quote");
+  const addSuggestion = h("button", { type: "button" }, icon("suggest"), "Suggest");
   const addSelection = h(
-    "button",
-    { type: "button", className: "add-selection", hidden: true },
-    icon("quote"),
-    "Quote",
+    "div",
+    { className: "add-selection", hidden: true },
+    addQuote,
+    addSuggestion,
     quotedLines,
   );
   const aside = h("aside", {}, tools, outline);
@@ -243,7 +245,7 @@ export function mountView(
   const blockOf = (element: Element | null | undefined) =>
     blocksById.get(element?.getAttribute(BLOCK_ATTRIBUTE) ?? "") ?? null;
 
-  async function comment({ side, start, end, element, quote }: Target) {
+  async function comment({ side, start, end, element }: Target, insertion?: Insertion) {
     if (isOpening) return;
     isOpening = true;
     hideAdd();
@@ -261,7 +263,7 @@ export function mountView(
           placeBoxes();
         }),
       );
-      if (quote) insertText(input, `${quote}\n\n`);
+      if (insertion) insertText(input, insertion.text, insertion.caret);
     } catch (error) {
       if (cell) pending.delete(cell);
       const text = error instanceof Error ? error.message : String(error);
@@ -367,7 +369,10 @@ export function mountView(
       if (!found) return;
       const area = root.getBoundingClientRect();
       quotedLines.textContent = nameLines(found.target);
-      addSelection.title = addSelection.ariaLabel = `Quote and comment on ${nameLines(found.target)}`;
+      addQuote.title = addQuote.ariaLabel = `Quote and comment on ${nameLines(found.target)}`;
+      addSuggestion.title = addSuggestion.ariaLabel = `Suggest an edit to ${nameLines(found.target)}`;
+      // Text that is gone can't be edited.
+      addSuggestion.hidden = found.target.side === "base";
       // Ends where the selection does, but stays within the text column.
       const left = Math.max(
         article.getBoundingClientRect().left,
@@ -377,7 +382,18 @@ export function mountView(
       addSelection.style.left = `${left - area.left}px`;
     });
   });
-  addSelection.onclick = () => selected && comment(selected);
+  // Keeps the selection visible until a button is pressed.
+  addSelection.onmousedown = (event) => event.preventDefault();
+  addQuote.onclick = () => {
+    if (!selected) return;
+    const text = `${selected.quote}\n\n`;
+    comment(selected, { text, caret: text.length });
+  };
+  addSuggestion.onclick = () => {
+    if (!selected) return;
+    const { side, start, end } = selected;
+    comment(selected, suggestion(lines[side].slice(start - 1, end)));
+  };
 
   // --- Outline and changes ---
 

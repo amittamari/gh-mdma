@@ -89,14 +89,15 @@ export async function expandThreads(cell: HTMLElement): Promise<void> {
   point(cell, "mouseout");
 }
 
-/** Types into GitHub's form, after a draft it may already hold. */
-export function insertText(input: HTMLTextAreaElement, text: string) {
+/** Types into GitHub's form, after a draft it may already hold. `caret` is a position in the text. */
+export function insertText(input: HTMLTextAreaElement, text: string, caret = text.length) {
   const draft = input.value.trimEnd();
   input.value = draft ? `${draft}\n\n${text}` : text;
   // GitHub's page only learns about the text from the event.
   input.dispatchEvent(new Event("input", { bubbles: true }));
   input.focus();
-  input.setSelectionRange(input.value.length, input.value.length);
+  const position = input.value.length - text.length + caret;
+  input.setSelectionRange(position, position);
 }
 
 /**

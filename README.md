@@ -32,6 +32,7 @@ Sign in to GitHub and open the **Files changed** tab of a pull request. New Mark
 
 - Hover a row of text and press **+** to comment on its source line. Pointing at the button highlights what the comment will be on. GitHub comments on whole lines, so a paragraph written as one line is commented on as a whole.
 - Select text to comment on exactly the lines it covers, with the text quoted in the comment.
+- Or press **Suggest** to propose an edit. GitHub's form opens with the Markdown of those lines in a suggestion, ready to change. Suggestions replace whole lines, and removed text can't have one.
 - GitHub's comment form opens right there, with everything it normally offers. Threads, including ones you just submitted, appear below the text they are about, even with comments set to collapsed on GitHub.
 - A thin bar marks changed blocks, and changed words are underlined or struck through. New files have no marks.
 - The outline shows which sections have changes and threads.
@@ -52,7 +53,7 @@ Reload open pull requests after changing it.
 
 - `src/markdown.ts` renders the raw file and records the source lines of every paragraph, list item, table row and code line, so nothing is guessed from the rendered text.
 - `src/changes.ts` compares the blocks of both versions and marks added, edited and removed ones.
-- `src/text.ts` finds the source lines of a selection and turns it into a quote.
+- `src/text.ts` finds the source lines of a selection and turns it into a quote or a suggestion.
 - `src/native.ts` drives GitHub's diff table. The table stays in the page, invisible, and the extension selects lines and presses **+** in it as a person would.
 - `src/page.css` lifts the comment forms and threads out of that table, and `src/view.ts` places them below the matching text. GitHub's elements are never moved, so its own code keeps working.
 - `src/content.ts` finds the files and decides which ones open by themselves. `src/popup.ts` is the settings popup.

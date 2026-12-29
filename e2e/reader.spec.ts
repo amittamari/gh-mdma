@@ -169,20 +169,50 @@ for (const split of [false, true]) {
   });
 }
 
+async function select(fromText: string, toText: string) {
+  const from = (await plan().locator(fromText).boundingBox())!;
+  const to = (await plan().locator(toText).boundingBox())!;
+  await page.mouse.move(from.x + 1, from.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 40, to.y + 12, { steps: 5 });
+  await page.mouse.up();
+}
+
 test("comments on a selection, also after another one", async () => {
   await open();
   await commentOn("li:has-text('Fast to load')");
   await expect(form()).toContainText("line R9");
   await form().getByRole("button", { name: "Cancel" }).click();
-  const from = (await plan().locator("li", { hasText: "Fast to load" }).boundingBox())!;
-  const to = (await plan().locator("li", { hasText: "Pretty" }).boundingBox())!;
-  await page.mouse.move(from.x + 1, from.y + 12);
-  await page.mouse.down();
-  await page.mouse.move(to.x + 40, to.y + 12, { steps: 5 });
-  await page.mouse.up();
+  await select("li:has-text('Fast to load')", "li:has-text('Pretty')");
   await plan().getByRole("button", { name: "Quote and comment on lines 9–10" }).click();
   await expect(form()).toContainText("lines R9 to R10");
   await expect(form().locator("textarea")).toHaveValue("> - Fast to load\n> - Pretty\n\n");
+});
+
+test("suggests an edit to the selected lines", async () => {
+  await open();
+  await select("li:has-text('Fast to load')", "li:has-text('Pretty')");
+  await page.screenshot({ path: "test-results/suggest.png" });
+  await plan().getByRole("button", { name: "Suggest an edit to lines 9–10" }).click();
+  await expect(form()).toContainText("lines R9 to R10");
+  await expect(form().locator("textarea")).toBeFocused();
+  await page.keyboard.type("!");
+  const text = "```suggestion\n- Fast to load\n- Pretty!\n```\n";
+  await expect(form().locator("textarea")).toHaveValue(text);
+
+  // A draft in the form stays.
+  await select("li:has-text('Pretty')", "li:has-text('Pretty')");
+  await plan().getByRole("button", { name: "Suggest an edit to line 10" }).click();
+  await expect(form().locator("textarea")).toHaveValue(
+    `${text.trimEnd()}\n\n\`\`\`suggestion\n- Pretty\n\`\`\`\n`,
+  );
+});
+
+test("offers no edit to removed text", async () => {
+  await open();
+  await select("li.removed", "li.removed");
+  await expect(plan().getByRole("button", { name: /^Quote and comment/ })).toBeVisible();
+  await expect(plan().getByRole("button", { name: /^Suggest an edit/ })).toBeHidden();
 });
 
 test("expands the diff to comment on a line GitHub left out", async () => {

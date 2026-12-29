@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { renderMarkdown } from "../src/markdown";
-import { lineRanges, quote, selectedLines } from "../src/text";
+import { lineRanges, quote, selectedLines, suggestion } from "../src/text";
 
 const url = "https://github.com/o/r/blob/sha/a.md";
 
@@ -84,5 +84,17 @@ it("quotes blocks of different kinds", () => {
       "> tro", ">", "> - a", "> - b", ">", "> ```", "> let x;", ">", ">   y();", "> ```", ">",
       "> h | i\\", "> 1 | 2",
     ].join("\n"),
+  );
+});
+
+it("suggests source lines as they are, ready to type after them", () => {
+  const { text, caret } = suggestion(["  - **a**", "", "    b  "]);
+  expect(text).toBe("```suggestion\n  - **a**\n\n    b  \n```\n");
+  expect(text.slice(0, caret)).toBe("```suggestion\n  - **a**\n\n    b  ");
+});
+
+it("fences a suggestion with more backticks than it holds", () => {
+  expect(suggestion(["````md", "```", "````"]).text).toBe(
+    "`````suggestion\n````md\n```\n````\n`````\n",
   );
 });
