@@ -19,7 +19,7 @@ import {
   openCommentForm,
   positionOf,
 } from "./native";
-import { type Insertion, lineRanges, quote, selectedLines, suggestion } from "./text";
+import { type Insertion, lineRanges, ownTextNodes, quote, selectedLines, suggestion } from "./text";
 import mathCss from "temml/dist/Temml-Local.css";
 import css from "./view.css";
 
@@ -110,7 +110,8 @@ export function mountView(
     head: sources.head?.split("\n") ?? [],
   };
 
-  const article = h("article", {}, content);
+  // Focusable, because the reader's keys work while the focus is in it.
+  const article = h("article", { tabIndex: 0, ariaLabel: sources.file.path }, content);
   const outline = h("nav", { ariaLabel: "Outline" });
   const previous = iconButton("chevronUp", "Previous change");
   const next = iconButton("chevronDown", "Next change");
@@ -141,8 +142,9 @@ export function mountView(
   const root = h(
     "div",
     { className: "view" },
-    aside,
+    // Before the outline, which can take many presses of Tab to pass.
     h("div", { className: "document" }, notice, article),
+    aside,
     add,
     addSelection,
   );
@@ -155,7 +157,11 @@ export function mountView(
   /** Space in the document that a box from GitHub's table is shown over, by table cell. */
   const slots = new Map<HTMLElement, { slot: HTMLElement; inserted: HTMLElement; element: Element }>();
   const pending = new Set<HTMLElement>();
-  const resizes = new ResizeObserver(() => placeBoxes());
+  const resizes = new ResizeObserver(() => {
+    placeBoxes();
+    // Images that load late move the selected text.
+    if (!addSelection.hidden) offerSelection();
+  });
 
   /** The element for a line, or for the closest text above it. */
   function elementAt(side: Side, line: number): Element | null {
@@ -214,6 +220,11 @@ export function mountView(
     placeBoxes();
     countThreads();
     expandCollapsed();
+    if (returnTo && !table.querySelector('[data-marker-id="new-comment"]')) {
+      // The form took the focus with it, unless the viewer has moved on.
+      if (document.activeElement === document.body) focusBlock(returnTo);
+      returnTo = null;
+    }
   }
 
   // GitHub shows its buttons on one line at a time, so its table is used for one thing at a time.
@@ -245,12 +256,15 @@ export function mountView(
   let hoveredText: Range | null = null;
   let selected: Target | null = null;
   let isOpening = false;
+  /** The block to go back to when a form that was opened with a key closes. */
+  let returnTo: Element | null = null;
 
   const blockOf = (element: Element | null | undefined) =>
     blocksById.get(element?.getAttribute(BLOCK_ATTRIBUTE) ?? "") ?? null;
 
   async function comment({ side, start, end, element }: Target, insertion?: Insertion) {
     if (isOpening) return;
+    const block = focusedBlock();
     isOpening = true;
     hideAdd();
     addSelection.hidden = true;
@@ -268,6 +282,7 @@ export function mountView(
         }),
       );
       if (insertion) insertText(input, insertion.text, insertion.caret);
+      returnTo = block;
     } catch (error) {
       if (cell) pending.delete(cell);
       const text = error instanceof Error ? error.message : String(error);
@@ -320,9 +335,12 @@ export function mountView(
   add.onmouseleave = () => CSS.highlights.delete(HIGHLIGHT);
   add.onclick = () => hovered && comment(hovered);
 
+  // Chrome exposes selections inside a shadow tree on the shadow root.
+  const getSelection = () =>
+    (shadow as unknown as { getSelection(): Selection | null }).getSelection();
+
   function targetFromSelection(): { target: Target; rect: DOMRect } | null {
-    // Chrome exposes selections inside a shadow tree on the shadow root.
-    const selection = (shadow as unknown as { getSelection(): Selection | null }).getSelection();
+    const selection = getSelection();
     if (!selection || selection.isCollapsed || !selection.rangeCount) return null;
     const range = selection.getRangeAt(0);
     if (!article.contains(range.commonAncestorContainer)) return null;
@@ -363,41 +381,169 @@ export function mountView(
     };
   }
 
+  function offerSelection() {
+    const found = targetFromSelection();
+    selected = found?.target ?? null;
+    addSelection.hidden = !found;
+    if (!found) return;
+    const area = root.getBoundingClientRect();
+    const names = nameLines(found.target);
+    quotedLines.textContent = names;
+    addQuote.ariaLabel = `Quote and comment on ${names}`;
+    addQuote.title = `${addQuote.ariaLabel} (r)`;
+    addSuggestion.ariaLabel = `Suggest an edit to ${names}`;
+    addSuggestion.title = `${addSuggestion.ariaLabel} (e)`;
+    // Text that is gone can't be edited.
+    addSuggestion.hidden = found.target.side === "base";
+    // Ends where the selection does, but stays within the text column.
+    const left = Math.max(
+      article.getBoundingClientRect().left,
+      found.rect.right - addSelection.offsetWidth,
+    );
+    addSelection.style.top = `${found.rect.bottom - area.top + 8}px`;
+    addSelection.style.left = `${left - area.left}px`;
+  }
+
   root.addEventListener("mouseup", (event) => {
-    if (addSelection.contains(event.target as Node)) return;
     // The browser updates the selection after this event.
-    setTimeout(() => {
-      const found = targetFromSelection();
-      selected = found?.target ?? null;
-      addSelection.hidden = !found;
-      if (!found) return;
-      const area = root.getBoundingClientRect();
-      quotedLines.textContent = nameLines(found.target);
-      addQuote.title = addQuote.ariaLabel = `Quote and comment on ${nameLines(found.target)}`;
-      addSuggestion.title = addSuggestion.ariaLabel = `Suggest an edit to ${nameLines(found.target)}`;
-      // Text that is gone can't be edited.
-      addSuggestion.hidden = found.target.side === "base";
-      // Ends where the selection does, but stays within the text column.
-      const left = Math.max(
-        article.getBoundingClientRect().left,
-        found.rect.right - addSelection.offsetWidth,
-      );
-      addSelection.style.top = `${found.rect.bottom - area.top + 8}px`;
-      addSelection.style.left = `${left - area.left}px`;
-    });
+    if (!addSelection.contains(event.target as Node)) setTimeout(offerSelection);
   });
   // Keeps the selection visible until a button is pressed.
   addSelection.onmousedown = (event) => event.preventDefault();
-  addQuote.onclick = () => {
+  function quoteSelected() {
     if (!selected) return;
     const text = `${selected.quote}\n\n`;
     comment(selected, { text, caret: text.length });
-  };
-  addSuggestion.onclick = () => {
-    if (!selected) return;
+  }
+  function suggestSelected() {
+    if (!selected || selected.side === "base") return;
     const { side, start, end } = selected;
     comment(selected, suggestion(lines[side].slice(start - 1, end)));
-  };
+  }
+  addQuote.onclick = quoteSelected;
+  addSuggestion.onclick = suggestSelected;
+
+  // --- Keys ---
+
+  /** Where a selection made block by block started. */
+  let anchor: Element | null = null;
+
+  const focusedBlock = () => shadow.activeElement?.closest(SELECTOR) ?? null;
+
+  function focusBlock(element: Element) {
+    const block = element as HTMLElement;
+    block.tabIndex = -1;
+    block.focus({ preventScroll: true });
+    block.scrollIntoView({ block: "nearest" });
+  }
+
+  /** The next one from the focused block, or else from the top of the window. */
+  function step(list: Element[], direction: 1 | -1): Element | undefined {
+    const from = focusedBlock();
+    const shown = list.filter((element) => element.getClientRects().length > 0);
+    const isAfter = (element: Element) =>
+      from
+        ? Boolean(from.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)
+        : element.getBoundingClientRect().top >= parseFloat(getComputedStyle(element).scrollMarginTop);
+    if (direction === 1) return shown.find(isAfter);
+    return shown.findLast((element) => element !== from && !isAfter(element));
+  }
+
+  /** Selects from the text of one block to that of another, in either order. */
+  function selectBlocks(one: Element, other: Element) {
+    const ranges = [one, other].map((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      // An item does not include the items nested in it.
+      const nodes = ownTextNodes(element);
+      if (nodes.length > 0) {
+        range.setStart(nodes[0]!, 0);
+        range.setEnd(nodes.at(-1)!, nodes.at(-1)!.length);
+      }
+      return range;
+    });
+    ranges.sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b));
+    const [first, last] = [ranges[0]!, ranges[1]!];
+    getSelection()?.setBaseAndExtent(
+      first.startContainer, first.startOffset, last.endContainer, last.endOffset,
+    );
+    offerSelection();
+  }
+
+  function clearSelection() {
+    anchor = null;
+    getSelection()?.removeAllRanges();
+    offerSelection();
+  }
+
+  /** The selection, or else the focused block. */
+  function selectForKey(): boolean {
+    offerSelection();
+    const block = focusedBlock();
+    if (!selected && block) selectBlocks(block, block);
+    return selected !== null;
+  }
+
+  /** Whether the key was one of the reader's. */
+  function pressKey(key: string, isShifted: boolean): boolean {
+    const direction = key === "j" || key === "n" ? 1 : -1;
+    switch (key) {
+      case "j":
+      case "k": {
+        const from = focusedBlock();
+        const target = step([...article.querySelectorAll(SELECTOR)], direction);
+        if (!target) return true;
+        if (isShifted && from) anchor ??= from;
+        else clearSelection();
+        focusBlock(target);
+        if (anchor) selectBlocks(anchor, target);
+        return true;
+      }
+      case "n":
+      case "p": {
+        const target = step(changes, direction);
+        if (!target) return true;
+        clearSelection();
+        focusBlock(target);
+        target.scrollIntoView({ block: "center" });
+        return true;
+      }
+      case "r":
+        if (selectForKey()) quoteSelected();
+        return true;
+      case "e":
+        if (selectForKey()) suggestSelected();
+        return true;
+      case "enter": {
+        offerSelection();
+        const element = focusedBlock();
+        const block = blockOf(element);
+        if (selected) comment(selected);
+        else if (element && block) comment({ side: block.side, start: block.start, end: block.end, element });
+        return true;
+      }
+      case "escape":
+        if (!selected) return false;
+        clearSelection();
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  // GitHub's forms are not in here, so nothing is taken from someone who types.
+  root.addEventListener("keydown", (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    // Links and buttons have their own use for Enter.
+    if (event.key === "Enter" && (event.target as Element).closest("a, button, summary")) return;
+    if (!pressKey(event.key.toLowerCase(), event.shiftKey)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  // The browser's own ways to select with keys, such as Shift and an arrow.
+  root.addEventListener("keyup", (event) => {
+    if (event.shiftKey && /^(Arrow|Home|End|Page)/.test(event.key)) offerSelection();
+  });
 
   // --- Outline and changes ---
 
@@ -477,6 +623,8 @@ export function mountView(
         : changes.findLast((element) => offset(element) < -5);
     if (target) window.scrollBy({ top: offset(target) });
   }
+  previous.title += " (p)";
+  next.title += " (n)";
   previous.onclick = () => goToChange(-1);
   next.onclick = () => goToChange(1);
   toggle.onclick = () => {

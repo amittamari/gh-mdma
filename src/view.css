@@ -34,9 +34,10 @@
   font: 14px/1.5 var(--sans);
 }
 .busy { cursor: progress; }
-.document { grid-column: 2; min-width: 0; }
+.document { grid-area: 1 / 2; min-width: 0; }
 
 aside {
+  grid-area: 1 / 1;
   position: sticky;
   top: calc(var(--covered) + 16px);
   align-self: start;
@@ -55,9 +56,9 @@ aside {
   aside { padding-right: 24px; }
 }
 @container (max-width: 760px) {
-  .view { display: block; padding-top: 16px; }
+  .view { display: flex; flex-direction: column; padding-top: 16px; }
   .document { padding: 0 24px 0 44px; }
-  aside { position: static; max-width: none; padding: 0 24px 0 44px; }
+  aside { position: static; order: -1; align-self: stretch; max-width: none; padding: 0 24px 0 44px; }
   .tools { margin-bottom: 16px; }
   nav { display: none; }
 }
@@ -138,6 +139,8 @@ nav button:hover { color: var(--fg); background: var(--hover); }
 
 /* Document, with the sizes and spacing of GitHub's own rendered Markdown. */
 article { font-size: 16px; line-height: 1.5; overflow-wrap: break-word; }
+article:focus-visible, [data-mdma]:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 2px; }
+[data-mdma] { scroll-margin: calc(var(--covered) + 16px) 0 48px; }
 article > :first-child { margin-top: 0; }
 article > :last-child { margin-bottom: 0; }
 article :is(p, ul, ol, table, pre, blockquote, details) { margin: 0 0 16px; }

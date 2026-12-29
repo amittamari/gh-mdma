@@ -400,6 +400,82 @@ test("comments on one line of a paragraph", async () => {
   expect(await posted()).toMatchObject({ text: "> line of its own\n\nWhich one?" });
 });
 
+test("reads and comments with the keyboard only", async () => {
+  await open();
+  const focused = plan().locator("article [data-mdma]:focus");
+  // The text comes right after the file's header.
+  await plan().getByRole("button", { name: "Display the rich diff" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(plan().locator("article")).toBeFocused();
+  await page.keyboard.press("n");
+  await expect(focused).toContainText("second version");
+  await page.keyboard.press("n");
+  await expect(focused).toHaveText("Works offline");
+  await page.keyboard.press("p");
+  await expect(focused).toContainText("second version");
+  await page.keyboard.press("j");
+  await expect(focused).toHaveText("Goals");
+
+  // Comments on the block, and comes back to it.
+  await page.keyboard.press("Enter");
+  await expect(form()).toContainText("line R7");
+  await expect(form().locator("textarea")).toBeFocused();
+  await page.keyboard.type("jner");
+  await expect(form().locator("textarea")).toHaveValue("jner");
+  await form().getByRole("button", { name: "Cancel" }).press("Enter");
+  await expect(focused).toHaveText("Goals");
+
+  // Suggests an edit to several blocks.
+  await page.keyboard.press("j");
+  await page.keyboard.press("Shift+J");
+  await page.keyboard.press("Shift+J");
+  await expect(focused).toHaveText("Pretty");
+  await expect(plan().getByRole("button", { name: "Quote and comment on lines 9–10" })).toBeVisible();
+  await page.keyboard.press("e");
+  await expect(form().locator("textarea")).toHaveValue("```suggestion\n- Fast to load\n- Pretty\n```\n");
+  await form().getByRole("button", { name: "Cancel" }).press("Enter");
+  await expect(form()).toHaveCount(0);
+
+  // Quotes a block, and leaves the selection.
+  await page.keyboard.press("Escape");
+  await expect(plan().getByRole("button", { name: /^Quote and comment/ })).toBeHidden();
+  await page.keyboard.press("r");
+  await expect(form().locator("textarea")).toHaveValue("> Pretty\n\n");
+});
+
+test("offers a selection extended with the browser's keys", async () => {
+  await open();
+  await select("li:has-text('Fast to load')", "li:has-text('Fast to load')");
+  await expect(plan().getByRole("button", { name: "Quote and comment on line 9" })).toBeVisible();
+  for (let i = 0; i < 2; i++) await page.keyboard.press("Shift+ArrowDown");
+  await expect(plan().getByRole("button", { name: /^Quote and comment on lines 9–1\d/ })).toBeVisible();
+});
+
+test("keeps the buttons at the selection when the text above grows", async () => {
+  await open();
+  await select("li:has-text('Fast to load')", "li:has-text('Pretty')");
+  const button = plan().getByRole("button", { name: /^Quote and comment/ });
+  const distance = async () =>
+    (await button.boundingBox())!.y - (await plan().locator("li:has-text('Pretty')").boundingBox())!.y;
+  const before = await distance();
+  await plan().locator("article h1").evaluate((heading: HTMLElement) => (heading.style.height = "200px"));
+  await expect(async () => expect(Math.abs((await distance()) - before)).toBeLessThan(2)).toPass({ timeout: 3000 });
+});
+
+test("leaves keys to GitHub outside the reader, and with modifiers", async () => {
+  await open();
+  await page.evaluate(() => {
+    (window as any).keys = [];
+    document.addEventListener("keydown", (event) => (window as any).keys.push(event.key));
+  });
+  await page.keyboard.press("n");
+  await plan().locator("article").focus();
+  await page.keyboard.press("n");
+  await page.keyboard.press("Control+e");
+  await page.keyboard.press("t");
+  expect(await page.evaluate(() => (window as any).keys)).toEqual(["n", "Control", "e", "t"]);
+});
+
 test("draws math, and comments on and quotes it", async () => {
   await open();
   const file = box("docs/math.md");
