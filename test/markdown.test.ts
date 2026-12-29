@@ -6,6 +6,7 @@ const options = {
   linkBase: "https://github.com/o/r/blob/sha/docs/a.md",
   imageBase: "https://github.com/o/r/raw/sha/docs/a.md",
   repoRoot: { link: "https://github.com/o/r/blob/sha", image: "https://github.com/o/r/raw/sha" },
+  proxiedImages: new Map([["https://img.example/a.png?x=1&y=2", "https://camo.githubusercontent.com/1/2"]]),
 };
 
 function render(source: string) {
@@ -53,6 +54,13 @@ describe("safety", () => {
       '<script>x</script><img src="a.png" onerror="x"><p style="position:fixed">t</p><button>b</button>\n\n[x](javascript:alert(1))',
     );
     expect(host.innerHTML).not.toMatch(/<script|onerror|style=|<button|href="javascript/);
+  });
+
+  it("loads images from other sites through GitHub's proxy", () => {
+    const { host } = render("[![A](https://img.example/a.png?x=1&y=2)](b.md) ![B](https://img.example/b.png)");
+    expect(host.querySelectorAll("img")).toHaveLength(1);
+    expect(host.querySelector("a img")!.getAttribute("src")).toBe("https://camo.githubusercontent.com/1/2");
+    expect(host.querySelector("a:last-child")!.textContent).toContain("B");
   });
 
   it("replaces images from other sites with links", () => {

@@ -21,8 +21,19 @@ export interface Fixture {
   files: FixtureFile[];
   split?: boolean;
   isCollapsed?: boolean;
+  /** GitHub fails to answer with rendered files. */
+  hasNoRendered?: boolean;
   css?: string;
 }
+
+const PROXY = "https://camo.githubusercontent.com/";
+const IMAGE = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><rect width="80" height="20" fill="teal"/></svg>`;
+
+/** The images of a file the way GitHub renders them. */
+const richText = (source: string) =>
+  [...source.matchAll(/!\[[^\]]*\]\((https:[^)]+)\)/g)]
+    .map(([, url]) => `<img src="${PROXY}${Buffer.from(url!).toString("hex")}" data-canonical-src="${url}">`)
+    .join("");
 
 export const boxId = (path: string) => `diff-${createHash("sha256").update(path).digest("hex")}`;
 
@@ -49,7 +60,7 @@ function rowsOf({ before, after, onPage = after, isFar = () => false }: FixtureF
 }
 
 export async function serve(context: BrowserContext, fixture: Fixture) {
-  const { files, split = false, isCollapsed = false, css = "" } = fixture;
+  const { files, split = false, isCollapsed = false, hasNoRendered = false, css = "" } = fixture;
   const script = buildSync({
     entryPoints: ["e2e/github-page.jsx"],
     bundle: true,
@@ -86,6 +97,15 @@ export async function serve(context: BrowserContext, fixture: Fixture) {
     if (file) {
       const rawLines = (version === "base1" ? file.before : file.after).split("\n");
       return route.fulfill({ json: { payload: { x: { StyledBlob: { rawLines } } } } });
+    }
+    const [, shown, name] = /\/blob\/(base1|head1)\/(.+)$/.exec(pathname) ?? [];
+    const rendered = files.find((file) => file.path === name);
+    if (rendered) {
+      if (hasNoRendered) return route.fulfill({ status: 500 });
+      return route.fulfill({ json: { payload: { x: { richText: richText(shown === "base1" ? rendered.before : rendered.after) } } } });
+    }
+    if (request.url().startsWith(PROXY)) {
+      return route.fulfill({ contentType: "image/svg+xml", body: IMAGE });
     }
     if (pathname === "/page.js") return route.fulfill({ contentType: "text/javascript", body: script });
     if (request.headers().accept === "application/json") return route.fulfill({ json: changes });

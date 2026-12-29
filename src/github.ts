@@ -52,11 +52,11 @@ export const fileUrl = (
   path: string,
 ) => `https://github.com/${pr.owner}/${pr.repo}/${route}/${oid}/${encodePath(path)}`;
 
-async function getJson(url: string): Promise<any> {
+async function getJson(url: string, timeout = 30_000): Promise<any> {
   const response = await fetch(url, {
     credentials: "include",
     headers: HEADERS,
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(timeout),
   });
   if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
   return response.json().catch(() => {
@@ -98,18 +98,51 @@ export function parseComparison(json: any): Comparison {
 export const loadComparison = async (pr: PullRequest) =>
   parseComparison(await getJson(`https://github.com${pr.pathname}`));
 
-function findRawLines(node: any, depth = 0): string[] | null {
+/** The first value with this name that is not empty, at any level of GitHub's data. */
+function findValue(node: any, name: string, depth = 0): any {
   if (!node || typeof node !== "object" || depth > 8) return null;
-  if (Array.isArray(node.rawLines)) return node.rawLines;
+  if (node[name]) return node[name];
   for (const child of Object.values(node)) {
-    const found = findRawLines(child, depth + 1);
+    const found = findValue(child, name, depth + 1);
     if (found) return found;
   }
   return null;
 }
 
 export async function loadSource(pr: PullRequest, oid: string, path: string): Promise<string> {
-  const lines = findRawLines(await getJson(fileUrl(pr, "_styled", oid, path)));
-  if (!lines) throw new Error(`GitHub returned no text for ${path}.`);
+  const lines = findValue(await getJson(fileUrl(pr, "_styled", oid, path)), "rawLines");
+  if (!Array.isArray(lines)) throw new Error(`GitHub returned no text for ${path}.`);
   return lines.join("\n");
+}
+
+/** Addresses on GitHub's image proxy, by the address of the original image. */
+export type ProxiedImages = ReadonlyMap<string, string>;
+
+/** Whether a file may have images from other sites, which only load through GitHub's proxy. */
+export const mayNeedProxy = (source: string) =>
+  /!\[|<img\b/i.test(source) && source.includes("//");
+
+export function parseProxiedImages(html: string): ProxiedImages {
+  const images = new Map<string, string>();
+  // Nothing loads or runs in a parsed document.
+  const parsed = new DOMParser().parseFromString(html, "text/html");
+  for (const image of parsed.querySelectorAll<HTMLImageElement>("img[data-canonical-src]")) {
+    const original = image.getAttribute("data-canonical-src")!;
+    if (!URL.canParse(original) || !URL.canParse(image.src)) continue;
+    if (new URL(image.src).origin !== "https://camo.githubusercontent.com") continue;
+    images.set(new URL(original).href, image.src);
+  }
+  return images;
+}
+
+/** Reads them from the file as GitHub renders it, since only GitHub can sign them. */
+export async function loadProxiedImages(
+  pr: PullRequest,
+  oid: string,
+  path: string,
+): Promise<ProxiedImages> {
+  // The reader waits for this, and can do without it.
+  const html = findValue(await getJson(fileUrl(pr, "blob", oid, path), 10_000), "richText");
+  if (typeof html !== "string") throw new Error(`GitHub returned no rendered text for ${path}.`);
+  return parseProxiedImages(html);
 }
