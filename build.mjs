@@ -1,17 +1,20 @@
 import { cp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import * as esbuild from "esbuild";
 
-const options = {
-  entryPoints: ["src/content.ts", "src/popup.ts"],
+const common = {
   bundle: true,
   minify: true,
-  format: "iife",
-  target: "chrome120",
+  target: "chrome130",
   loader: { ".css": "text", ".svg": "text" },
   outdir: "dist",
   logLevel: "info",
   metafile: true,
 };
+const builds = [
+  { ...common, format: "iife", entryPoints: ["src/content.ts", "src/popup.ts"] },
+  // Loaded when they are needed, see src/load.ts for why they share no code.
+  { ...common, format: "esm", entryPoints: ["src/reader.ts", "src/temml.ts"] },
+];
 
 /** The licenses of the bundled packages, which have to be shipped with them. */
 async function thirdPartyLicenses(inputs) {
@@ -33,10 +36,10 @@ async function thirdPartyLicenses(inputs) {
 await rm("dist", { recursive: true, force: true });
 await cp("static", "dist", { recursive: true });
 if (process.argv.includes("--watch")) {
-  const context = await esbuild.context(options);
-  await context.watch();
+  for (const options of builds) await (await esbuild.context(options)).watch();
 } else {
-  const { metafile } = await esbuild.build(options);
+  const results = await Promise.all(builds.map((options) => esbuild.build(options)));
+  const inputs = Object.assign({}, ...results.map(({ metafile }) => metafile.inputs));
   await cp("LICENSE", "dist/LICENSE");
-  await writeFile("dist/THIRD_PARTY_LICENSES.txt", await thirdPartyLicenses(metafile.inputs));
+  await writeFile("dist/THIRD_PARTY_LICENSES.txt", await thirdPartyLicenses(inputs));
 }

@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { showChanges } from "../src/changes";
 import { renderMarkdown } from "../src/markdown";
-import { toTex } from "../src/math";
+import { loadMath, mayHaveMath, toTex } from "../src/math";
 import { quote } from "../src/text";
+
+beforeAll(() => loadMath(() => import("../src/temml")));
 
 const url = "https://github.com/o/r/blob/sha/a.md";
 
@@ -95,4 +97,10 @@ it("quotes formulas by their source", () => {
   range.setStart(host.querySelector("math mi")!.firstChild!, 0);
   range.setEnd(host.querySelector("p")!.lastChild!, 5);
   expect(quote(range, parts.slice(0, 1))).toBe("> $a < b$ hold");
+});
+
+it("loads math only for files that may have it", () => {
+  expect(mayHaveMath("a $x$ b")).toBe(true);
+  expect(mayHaveMath("- a\n\n  ``` math\n  x\n  ```")).toBe(true);
+  expect(mayHaveMath("```js\nMath.max()\n```")).toBe(false);
 });

@@ -350,13 +350,19 @@ test("opens the reader when the press makes GitHub replace the box", async () =>
   await expect(long.locator("article")).toHaveCount(0);
 });
 
-test("opens files as the settings say", async () => {
-  await open();
+async function extensionId(): Promise<string> {
   const manager = await context.newPage();
   await manager.goto("chrome://extensions");
   const id = await manager.evaluate(
     async () => (await (window as any).chrome.developerPrivate.getExtensionsInfo())[0].id,
   );
+  await manager.close();
+  return id;
+}
+
+test("opens files as the settings say", async () => {
+  await open();
+  const id = await extensionId();
   const settings = await context.newPage();
   await settings.setViewportSize({ width: 332, height: 340 });
   await settings.goto(`chrome-extension://${id}/popup.html`);
@@ -524,6 +530,51 @@ test("draws diagrams, and keeps their source", async () => {
   await broken!.locator(".line").hover();
   await file.getByRole("button", { name: /^Comment on line/ }).click();
   await expect(file.locator("[data-marker-id=new-comment] textarea")).toBeFocused();
+});
+
+test("loads its parts only when they are needed", async () => {
+  await open();
+  // Its own page, as the first one may still be loading.
+  page = await context.newPage();
+  const loaded: string[] = [];
+  page.on("request", (request) => {
+    const file = /^chrome-extension:\/\/[^/]+\/(.+)$/.exec(request.url())?.[1];
+    if (file && !loaded.includes(file)) loaded.push(file);
+  });
+  const visit = async (url: string, wait: () => Promise<unknown>) => {
+    loaded.length = 0;
+    await page.goto(url);
+    await wait();
+    await page.waitForTimeout(300);
+    return [...loaded].sort();
+  };
+  const header = () => page.locator("table").first().waitFor();
+  expect(await visit("https://github.com/o/r/pulls", header)).toEqual([]);
+  expect(await visit("https://github.com/o/r/pull/7/changes", () => plan().locator("article").waitFor()))
+    .toEqual(["reader.js", "temml.js"]);
+  // A page can't look for the extension by its public address.
+  const isFound = (url: string) => page.evaluate((url) => fetch(url).then(() => true, () => false), url);
+  expect(await isFound(`chrome-extension://${await extensionId()}/reader.js`)).toBe(false);
+});
+
+test("can be tried again when a part does not load", async () => {
+  await open();
+  page = await context.newPage();
+  let isBroken = true;
+  let blocked = 0;
+  await page.route(/^chrome-extension:.*reader\.js$/, (route) => {
+    if (!isBroken) return route.continue();
+    blocked++;
+    return route.abort();
+  });
+  await page.goto("https://github.com/o/r/pull/7/changes");
+  const button = plan().getByRole("button", { name: "Reader" });
+  await expect(button).toHaveAttribute("title", /^Could not open/);
+  expect(blocked).toBeGreaterThan(0);
+  await expect(plan().locator("article")).toHaveCount(0);
+  isBroken = false;
+  await button.click();
+  await expect(plan().locator("article")).toBeVisible();
 });
 
 test("draws math, and comments on and quotes it", async () => {

@@ -1,6 +1,15 @@
 import DOMPurify from "dompurify";
 import type { StateInline } from "markdown-it";
-import temml from "temml";
+
+type Engine = typeof import("./temml");
+let engine: Engine | null = null;
+
+export const mayHaveMath = (source: string) => /\$|^\s*(?:`{3,}|~{3,})\s*math/im.test(source);
+/** Has to be done before rendering a file with math. */
+export async function loadMath(load: () => Promise<Engine>) {
+  engine ??= await load();
+}
+export const mathCss = () => engine?.css ?? "";
 
 /** An element that stands for one formula. The attribute has its source. */
 export const MATH = "[data-math]";
@@ -61,7 +70,8 @@ export function drawMath(content: DocumentFragment) {
     const { tex, isDisplay } = toTex(source);
     element.classList.toggle("display", isDisplay);
     try {
-      const mathml = temml.renderToString(tex, {
+      if (!engine) throw new Error("Math is not loaded.");
+      const mathml = engine.temml.renderToString(tex, {
         displayMode: isDisplay,
         throwOnError: true,
         macros: { "\\mbox": "\\text{#1}" }, // GitHub knows it, Temml does not.

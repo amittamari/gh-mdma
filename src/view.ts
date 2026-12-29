@@ -21,7 +21,7 @@ import {
   positionOf,
 } from "./native";
 import { type Insertion, lineRanges, ownTextNodes, quote, selectedLines, suggestion } from "./text";
-import mathCss from "temml/dist/Temml-Local.css";
+import { mathCss } from "./math";
 import css from "./view.css";
 
 const SELECTOR = `[${BLOCK_ATTRIBUTE}]`;
@@ -152,7 +152,7 @@ export function mountView(
   );
   const host = h("gh-mdma-view" as "div");
   const shadow = host.attachShadow({ mode: "open" });
-  shadow.append(h("style", { textContent: mathCss + css }), root);
+  shadow.append(h("style", { textContent: mathCss() + css }), root);
 
   // --- GitHub's threads and comment forms ---
 
