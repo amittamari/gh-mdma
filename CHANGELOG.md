@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Suggest**, next to **Quote**, opens GitHub's comment form with the selected lines as a suggested edit.
+- Fixed: pressing **Reader** right after a page loaded could do nothing.
 
 ## 0.2.2 (alpha)
 

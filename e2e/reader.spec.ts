@@ -253,6 +253,53 @@ test("keeps GitHub's diff for a small change until asked", async () => {
   await expect(long.locator("article h1")).toHaveText("Long file");
 });
 
+test("remembers the choice when GitHub replaces a file's box", async () => {
+  await open();
+  const long = box("docs/long.md");
+  const reader = long.getByRole("button", { name: "Reader" });
+  // Pressed and replaced at once, before the file has loaded.
+  await reader.evaluate((button: HTMLElement) => {
+    button.click();
+    (window as any).replaceBoxes();
+  });
+  await expect(long.locator("article h1")).toHaveText("Long file");
+  await reader.click();
+  await expect(long.locator("article")).toHaveCount(0);
+  await page.evaluate(() => (window as any).replaceBoxes());
+  await expect(reader).toHaveAttribute("aria-pressed", "false");
+  // The other file opens again by itself, so the reader has seen the new boxes.
+  await expect(plan().locator("article h1")).toBeVisible();
+  await expect(long.locator("article")).toHaveCount(0);
+});
+
+test("opens the reader when the press makes GitHub replace the box", async () => {
+  await open();
+  const long = box("docs/long.md");
+  const reader = long.getByRole("button", { name: "Reader" });
+  await expect(reader).toHaveAttribute("title", /^Small change/);
+  // Letting go somewhere else is not a press.
+  await reader.hover();
+  await page.mouse.down();
+  await page.mouse.move(5, 5);
+  await page.mouse.up();
+  await page.evaluate(() => (window as any).replaceBoxes());
+  await expect(reader).toHaveAttribute("title", /^Small change/);
+  await expect(long.locator("article")).toHaveCount(0);
+
+  await reader.hover();
+  const replaceAt = (type: string) =>
+    page.evaluate((type) => {
+      window.addEventListener(type, () => (window as any).replaceBoxes(), { once: true });
+    }, type);
+  await replaceAt("pointerdown");
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(long.locator("article h1")).toHaveText("Long file");
+  await replaceAt("keydown");
+  await reader.press("Enter");
+  await expect(long.locator("article")).toHaveCount(0);
+});
+
 test("opens files as the settings say", async () => {
   await open();
   const manager = await context.newPage();

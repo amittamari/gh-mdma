@@ -1,6 +1,7 @@
 // A stand-in for GitHub's "Files changed" page. The markup, attributes and handlers of the
 // diff table follow GitHub's own components, since those are what the extension relies on.
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 
 const { files, split, isCollapsed } = window.fixture;
@@ -213,4 +214,11 @@ function File({ file }) {
   );
 }
 
-createRoot(document.getElementById("root")).render(files.map((file) => <File key={file.path} file={file} />));
+const root = createRoot(document.getElementById("root"));
+let version = 0;
+/** GitHub replaces the boxes of all files when its page starts, or at a press before that. */
+window.replaceBoxes = () => {
+  version++;
+  flushSync(() => root.render(files.map((file) => <File key={`${version}-${file.path}`} file={file} />)));
+};
+window.replaceBoxes();
