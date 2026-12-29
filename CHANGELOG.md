@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 (alpha)
 
 - Fixed: the **Reader** button did nothing while a file showed GitHub's rich diff.
 
