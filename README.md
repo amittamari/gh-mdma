@@ -37,6 +37,20 @@ Sign in to GitHub and open the **Files changed** tab of a pull request. New Mark
 - A thin bar marks changed blocks, and changed words are underlined or struck through. New files have no marks.
 - The outline shows which sections have changes and threads.
 
+### Keys
+
+These work while the focus is in the reader. Click its text or press Tab to get there.
+
+| Key | Does |
+|---|---|
+| `j` / `k` | Go to the next or previous block |
+| `Shift` + `j` / `k` | Select more or fewer blocks |
+| `n` / `p` | Go to the next or previous change |
+| `Enter` | Comment on the block, or on the selected text |
+| `r` | Quote it in a comment |
+| `e` | Suggest an edit to it |
+| `Esc` | Clear the selection |
+
 ### Dosage
 
 Click the extension's icon in Chrome's toolbar to choose when the reader opens by itself:
