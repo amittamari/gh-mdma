@@ -256,3 +256,21 @@ test("offers the line that a row of text starts with", async () => {
   await button.hover();
   await page.screenshot({ path: "test-results/line.png" });
 });
+
+test("follows the outline when GitHub updates its table during the click", async () => {
+  await open();
+  await page.setViewportSize({ width: 1500, height: 400 });
+  await page.evaluate(() => {
+    document.addEventListener("mousedown", () => {
+      document.querySelector('[id^="diff-"] [data-inline-markers]')!.append("");
+    });
+  });
+  const heading = plan().locator("article h2", { hasText: "Rollout" });
+  const link = plan().locator("nav button", { hasText: "Rollout" });
+  await link.hover();
+  await expect(heading).not.toBeInViewport();
+  await page.mouse.down();
+  await page.waitForTimeout(100);
+  await page.mouse.up();
+  await expect(heading).toBeInViewport();
+});

@@ -107,7 +107,8 @@ export function countHiddenChanges(
   let baseLine = 1;
   let headLine = 1;
   let hidden = 0;
-  for (const part of diffLines(baseSource, headSource)) {
+  // A last line without a line break would differ from the same line further up.
+  for (const part of diffLines(`${baseSource}\n`, `${headSource}\n`)) {
     for (const line of part.value.replace(/\n$/, "").split("\n")) {
       if (part.removed && isContent(line) && !visible.base.has(baseLine)) hidden++;
       if (part.added && isContent(line) && !visible.head.has(headLine)) hidden++;

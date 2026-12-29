@@ -1,73 +1,28 @@
-// Records the demo video: runs the built extension on the stand-in page from e2e, captures
-// the page at a high resolution, then draws the frames with a moving camera (stage.html).
+// Records the demo video: runs the built extension on a real pull request, captures the page
+// at a high resolution, then draws the frames with a moving camera (stage.html).
 //
-//   pnpm demo            writes docs/gh-mdma.mp4, docs/gh-mdma.gif and docs/images
-//   pnpm demo --preview  writes a few still frames to demo/out instead
+//   DEMO_PR=<url> DEMO_PROFILE=<folder> pnpm demo
+//
+// The pull request changes docs/offline-mode.md from demo/before.md to demo/after.md. The
+// folder is a Chromium profile that is signed in to GitHub. Recording leaves a pending review
+// comment on the pull request, to be deleted before the next take. Add --preview to write a
+// few still frames to demo/out instead of the video.
+//
+// GitHub only plays videos uploaded as attachments, so the README links to an uploaded copy.
+// To replace it, upload the new file and change the link:
+//
+//   gh api -X POST --input docs/gh-mdma.mp4 -H 'Content-Type: application/octet-stream' --jq .url \
+//     'https://uploads.github.com/user-attachments/assets?name=gh-mdma.mp4&content_type=video/mp4&repository_id=<id>'
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { chromium, type Locator } from "@playwright/test";
-import { boxId, serve } from "../e2e/fixture.ts";
 
 const FPS = 60;
 const SIZE = { width: 1440, height: 900 };
 const OUT = "demo/out";
-const PATH = "docs/offline-mode.md";
 const isPreview = process.argv.includes("--preview");
-
-const BEFORE = `# Offline mode
-
-Offline mode keeps the last ten projects on the device.
-Edits are sent when the connection is back.
-
-## Goals
-
-- Open a project without a connection
-- Never lose an edit
-- Support every file type
-
-| Metric | Today | Target |
-|---|---|---|
-| Time to open | 4.2 s | 2 s |
-| Lost edits | 0.3% | 0.1% |
-
-## Rollout
-
-We start with internal teams in March.
-
-\`\`\`js
-const rollout = { stage: "internal", percent: 100 };
-enable("offline-mode", rollout);
-\`\`\`
-`;
-
-const AFTER = `# Offline mode
-
-Offline mode keeps the last **fifty** projects on the device.
-Edits are sent when the connection is back.
-If two people changed the same line, the latest edit wins.
-
-## Goals
-
-- Open a project without a connection
-- Never lose an edit
-
-| Metric | Today | Target |
-|---|---|---|
-| Time to open | 4.2 s | 1 s |
-| Lost edits | 0.3% | 0% |
-
-## Rollout
-
-We start with paying customers in April.
-
-\`\`\`js
-const rollout = { stage: "customers", percent: 5 };
-enable("offline-mode", rollout);
-\`\`\`
-
-> [!TIP]
-> Turn the flag off to go back. Nothing has to be deployed.
-`;
+const { DEMO_PR, DEMO_PROFILE } = process.env;
+if (!DEMO_PR || !DEMO_PROFILE) throw new Error("Set DEMO_PR and DEMO_PROFILE.");
 
 interface Camera { x: number; y: number; width: number }
 interface Frame { shot: number; x: number; y: number }
@@ -75,27 +30,20 @@ interface Frame { shot: number; x: number; y: number }
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(`${OUT}/shots`, { recursive: true });
 
-const context = await chromium.launchPersistentContext("", {
+const context = await chromium.launchPersistentContext(DEMO_PROFILE, {
   channel: "chromium",
   viewport: SIZE,
   deviceScaleFactor: 3,
   args: ["--disable-extensions-except=dist", "--load-extension=dist"],
 });
-await serve(context, {
-  author: "you",
-  css: readFileSync("demo/page.css", "utf8"),
-  header: `<div class="pr"><h1>Offline mode: plan the customer rollout <span>#42</span></h1>
-    <p><b>Open</b> wants to merge 3 commits into <code>main</code> from <code>offline-rollout</code></p>
-    <nav><span>Conversation</span><span>Commits</span><span>Files changed</span></nav></div>`,
-  files: [{ path: PATH, before: BEFORE, after: AFTER }],
-});
 const page = await context.newPage();
-await page.goto("https://github.com/acme/app/pull/42/changes");
-const file = page.locator(`[id="${boxId(PATH)}"]`);
+await page.goto(`${DEMO_PR}/changes`);
+const file = page.locator('[id^="diff-"]:has(> [data-diff-header-wrapper])').first();
 const reader = file.getByRole("button", { name: "Reader" });
 await file.locator("article h1").waitFor();
 await reader.click();
 await file.locator("gh-mdma-view").waitFor({ state: "detached" });
+await page.waitForTimeout(1500);
 
 // --- Timeline ---
 
@@ -115,7 +63,7 @@ let pointer = { x: 1130, y: 620 };
 
 async function capture() {
   shot++;
-  await page.screenshot({ path: `${OUT}/shots/${shot}.jpg`, quality: 95, type: "jpeg", caret: "initial" });
+  await page.screenshot({ path: `${OUT}/shots/${shot}.jpg`, quality: 100, type: "jpeg", caret: "initial" });
 }
 const push = () => frames.push({ shot, ...pointer });
 const hold = (seconds: number) => {
@@ -140,15 +88,27 @@ async function pointOf(target: Locator, dx = 0.5, dy = 0.5) {
   return { x: box.x + box.width * dx, y: box.y + box.height * dy };
 }
 
+/** Waiting for GitHub takes no time in the video. */
 async function click(settle: () => Promise<unknown>) {
-  clicks.push(frames.length + 4);
-  hold(0.12);
+  const scroll = await page.evaluate(() => scrollY);
+  clicks.push(frames.length + 2);
+  hold(0.07);
   await page.mouse.down();
   await page.mouse.up();
   await settle();
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(500);
+  await page.evaluate((y) => scrollTo(0, y), scroll);
+  await page.waitForTimeout(100);
   await capture();
-  hold(0.1);
+}
+
+async function scrollPage(from: number, to: number, seconds: number) {
+  const count = Math.round(seconds * FPS);
+  for (let i = 1; i <= count; i++) {
+    await page.evaluate((y) => scrollTo(0, y), mix(from, to, ease(i / count)));
+    if (i % 2 === 0 || i === count) await capture();
+    push();
+  }
 }
 
 /** The camera moves on its own track, while other things go on. */
@@ -157,7 +117,7 @@ const camera = (to: Camera, seconds: number) =>
 const say = (text: string) => {
   const last = captions.at(-1);
   if (last && last.to === Infinity) last.to = frames.length;
-  captions.push({ from: frames.length + (last ? 14 : 0), to: Infinity, text });
+  captions.push({ from: frames.length + (last ? 6 : 0), to: Infinity, text });
 };
 
 /** Where a stretch of text is on the page. */
@@ -176,104 +136,92 @@ const textBox = (target: Locator, text: string) =>
     throw new Error(`Not on the page: ${text}`);
   }, text);
 
-const WIDE: Camera = { x: 720, y: 438, width: 1830 };
+const WIDE: Camera = { x: 720, y: 428, width: 1700 };
 const stills: Record<string, number> = {};
+const article = file.locator("article");
+const center = async () => (await pointOf(article)).x;
 
-// 1. The raw diff.
+// The raw diff.
 cameras.push({ at: 0, length: 0, to: WIDE });
+pointer = { x: 900, y: 640 };
 await page.mouse.move(pointer.x, pointer.y);
 await capture();
-say("Reviewing docs as raw Markdown is hard work");
-hold(1.2);
-camera({ x: 640, y: 420, width: 1250 }, 2);
-hold(2.3);
-
-// 2. The reader.
-camera({ x: 1000, y: 330, width: 1150 }, 1.5);
-await moveTo(await pointOf(reader), 1.4);
-hold(0.15);
-await click(() => file.locator("article h1").waitFor());
-say("Read the real document, right in the diff");
-hold(0.2);
-camera(WIDE, 1.6);
-hold(2.4);
+say("Reviewing Markdown on GitHub");
+hold(0.5);
+await moveTo(await pointOf(reader), 0.6);
+await click(() => article.locator("h1").waitFor());
+say("Now it's a document");
+hold(1.1);
 stills["1-reader"] = shot;
 
-// 3. The changes.
-const paragraph = file.locator("article p").first();
-const top = await pointOf(paragraph);
-say("See exactly which words changed");
-camera({ x: 740, y: top.y + 45, width: 940 }, 1.6);
-hold(3.4);
+// The changes.
+const paragraph = article.locator("p").first();
+const x = await center();
+say("See the exact words that changed");
+camera({ x, y: 400, width: 960 }, 0.9);
+await scrollPage(0, (await pointOf(paragraph)).y - 290, 0.9);
+hold(0.7);
 
-// 4. Quote and comment.
-say("Select text to quote it in a comment");
+// Quote and comment.
+say("Select text to quote it");
 const text = await textBox(paragraph, "the latest edit wins");
-await moveTo({ x: text.left + 0.5, y: text.y }, 1);
+await moveTo({ x: text.left + 0.5, y: text.y }, 0.4);
 await page.mouse.down();
-await moveTo({ x: text.right - 0.5, y: text.y }, 0.9);
+await moveTo({ x: text.right - 0.5, y: text.y }, 0.4);
 await page.mouse.up();
 await page.waitForTimeout(100);
 await capture();
-hold(0.4);
-const quoteButton = file.getByRole("button", { name: /^Quote and comment/ });
-await moveTo(await pointOf(quoteButton), 0.7);
 hold(0.1);
-const input = file.locator('[data-marker-id="new-comment"] textarea');
-await click(() => input.waitFor());
-camera({ x: 740, y: top.y + 125, width: 940 }, 1.2);
-hold(0.8);
-say("It's GitHub's own comment form");
-for (const letter of "Should we warn people before we drop their edit?") {
+await moveTo(await pointOf(file.getByRole("button", { name: /^Quote and comment/ })), 0.3);
+const form = file.locator('[data-marker-id="new-comment"]');
+await click(() => form.locator("textarea").waitFor());
+say("GitHub's own comment form");
+camera({ x, y: 480, width: 960 }, 0.7);
+hold(0.4);
+for (const letter of "Should we warn people first?") {
   await page.keyboard.type(letter);
   await capture();
-  hold(letter === " " ? 0.067 : 0.05);
+  hold(0.034);
 }
 stills["2-quote"] = shot;
-hold(0.5);
-await moveTo(await pointOf(file.getByRole("button", { name: "Start a review" })), 0.8);
-await click(() => input.waitFor({ state: "detached" }));
-say("Threads stay next to the text they are about");
-hold(2.2);
+hold(0.15);
+await moveTo(await pointOf(form.getByRole("button", { name: "Start a review" })), 0.4);
+await click(async () => {
+  await form.waitFor({ state: "detached" });
+  await file.locator("[data-marker-id]", { hasText: "Should we warn" }).first().waitFor();
+  await page.waitForTimeout(1500);
+});
+say("Threads stay next to the text");
+hold(1.1);
 stills["3-thread"] = shot;
 
-// 5. Comment on a line, further down.
-say("The outline shows where changes and comments are");
-const outline = file.locator("nav button", { hasText: "Rollout" });
-camera({ x: 470, y: 400, width: 1000 }, 1.5);
-await moveTo(await pointOf(outline, 0.4), 1.4);
-hold(0.6);
+// Another section.
+say("Jump to what changed");
+camera({ x: 800, y: 400, width: 1180 }, 0.7);
+await moveTo(await pointOf(file.locator("nav button", { hasText: "Rollout" }), 0.3), 0.6);
+hold(0.1);
 clicks.push(frames.length);
 const from = await page.evaluate(() => scrollY);
 await page.mouse.down();
 await page.mouse.up();
+await page.waitForTimeout(1000); // GitHub scrolls smoothly.
 const to = await page.evaluate(() => scrollY);
-camera({ x: 700, y: 330, width: 1080 }, 1.5);
-for (let i = 1; i <= 1.1 * FPS; i++) {
-  await page.evaluate((y) => scrollTo(0, y), mix(from, to, ease(i / (1.1 * FPS))));
-  await capture();
-  push();
-}
-hold(0.5);
-say("Or press + to comment on any line");
-const code = file.locator(".line").first();
-await moveTo(await pointOf(code, 0.3), 1);
-const add = file.getByRole("button", { name: "+", exact: true });
-await moveTo(await pointOf(add), 0.8);
-hold(0.3);
-await click(() => input.waitFor());
-hold(0.5);
-await page.keyboard.type("5% sounds right.");
-await capture();
+await scrollPage(from, to, 0.7);
+say("Comment on any line");
+const line = await pointOf(article.locator(".line").first(), 0.3);
+camera({ x, y: line.y - 60, width: 1020 }, 0.8);
+await moveTo(line, 0.5);
+await moveTo(await pointOf(file.locator("gh-mdma-view .add")), 0.35);
+await click(() => form.locator("textarea").waitFor());
+camera({ x, y: 450, width: 1020 }, 0.7);
+await scrollPage(to, to + line.y - 300, 0.7);
+hold(0.8);
 stills["4-line"] = shot;
-hold(0.9);
-camera(WIDE, 1.8);
-hold(1.6);
 
-// 6. The end card.
+// The end card.
 const end = frames.length;
-captions.at(-1)!.to = end - 0.5 * FPS;
-hold(3.6);
+captions.at(-1)!.to = end;
+hold(2);
 await context.close();
 console.log(`${frames.length} frames, ${(frames.length / FPS).toFixed(1)} s, ${shot + 1} captures`);
 
@@ -290,11 +238,11 @@ function cameraAt(frame: number): Camera {
 }
 
 function captionAt(frame: number) {
-  const found = captions.find(({ from, to }) => from <= frame && frame < to + 14);
+  const found = captions.find(({ from, to }) => from <= frame && frame < to + 6);
   if (!found) return { text: "", opacity: 0 };
   return {
     text: found.text,
-    opacity: Math.min(ease((frame - found.from) / 20), 1 - ease((frame - found.to) / 14)),
+    opacity: Math.min(ease((frame - found.from) / 12), 1 - ease((frame - found.to) / 6)),
   };
 }
 
@@ -314,30 +262,30 @@ async function draw(i: number): Promise<Buffer> {
   const frame = {
     shot,
     size: SIZE,
-    address: "github.com/acme/app/pull/42/changes",
+    address: `${DEMO_PR!.replace("https://", "")}/changes`,
     cursor: {
       x,
       y,
-      ripple: sinceClick / 28,
+      ripple: sinceClick / 22,
       press: sinceClick < 12 ? Math.sin((sinceClick / 12) * Math.PI) : 0,
     },
     camera: cameraAt(i),
     caption: captionAt(i),
-    end: ease((i - end) / 45),
+    end: ease((i - end) / 28),
   };
   const data = await stage.evaluate((frame) => (window as any).draw(frame), frame);
   return Buffer.from(data, "base64");
 }
 
 if (isPreview) {
-  for (let i = 0; i < frames.length; i += FPS * 2) {
-    writeFileSync(`${OUT}/${String(i).padStart(5, "0")}.jpg`, await draw(i));
+  for (let i = 0; i < frames.length; i += FPS * 0.75) {
+    writeFileSync(`${OUT}/${String(i).padStart(5, "0")}.png`, await draw(i));
   }
 } else {
   const video = "docs/gh-mdma.mp4";
   const ffmpeg = spawn("ffmpeg", [
-    "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "mjpeg", "-i", "-",
-    "-vf", "scale=out_range=tv:out_color_matrix=bt709,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "18",
+    "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "png", "-i", "-",
+    "-vf", "scale=out_range=tv:out_color_matrix=bt709,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "15", "-tune", "animation",
     "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", video,
   ], { stdio: ["pipe", "inherit", "inherit"] });
   const done = new Promise<void>((resolve, reject) => {
@@ -348,11 +296,6 @@ if (isPreview) {
   }
   ffmpeg.stdin.end();
   await done;
-  execFileSync("ffmpeg", [
-    "-y", "-loglevel", "error", "-i", video, "-vf",
-    "fps=12,scale=880:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",
-    "docs/gh-mdma.gif",
-  ]);
   // The size the Chrome Web Store asks for.
   mkdirSync("docs/images", { recursive: true });
   for (const [name, shot] of Object.entries(stills)) {

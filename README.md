@@ -4,9 +4,9 @@
 
 It shows the rendered document right in the **Files changed** tab, in a centered column, and lets you comment on it with GitHub's own comment box.
 
-![Demo: reading a changed document, quoting a sentence in a comment and jumping through the outline](docs/gh-mdma.gif)
+https://github.com/user-attachments/assets/25556470-1000-4f9d-9576-4b90acc23e75
 
-<sub>[Watch in full quality](docs/gh-mdma.mp4). Recorded with the real extension on a stand-in for GitHub's page.</sub>
+<sub>Recorded on a real pull request.</sub>
 
 > [!WARNING]
 > This is an alpha. It relies on parts of GitHub's page that can change without notice. If something breaks, the **Reader** button brings back GitHub's own diff, and an issue report helps.
@@ -62,7 +62,7 @@ pnpm typecheck
 pnpm test
 pnpm test:e2e   # needs `pnpm exec playwright install chromium` once
 pnpm run package  # builds gh-mdma.zip
-pnpm demo       # records the demo video, needs ffmpeg
+pnpm demo       # records the demo video, see demo/record.ts
 ```
 
 To release, set the version in `static/manifest.json` and `package.json`, update `CHANGELOG.md` and push a tag such as `v0.1.0`. The text for the Chrome Web Store is in [docs/store-listing.md](docs/store-listing.md).

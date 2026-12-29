@@ -195,7 +195,7 @@ export function mountView(
       if (!found.has(cell) && !pending.has(cell)) removeSlot(cell);
     }
     placeBoxes();
-    showOutline();
+    countThreads();
     expandCollapsed();
   }
 
@@ -370,44 +370,58 @@ export function mountView(
     (element, i, all) => isChanged(element) && !isChanged(all[i - 1]),
   );
 
-  function showOutline() {
-    if (headings.length < 2) return;
+  const sectionOf = (element: Element) =>
+    headings.findLastIndex(
+      (heading) =>
+        heading === element ||
+        heading.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  const threadCounts = headings.map(() => h("span", { hidden: true }));
+
+  function buildOutline() {
     const top = Math.min(...headings.map((heading) => Number(heading.tagName[1])));
-    const counts = headings.map(() => ({ changes: 0, threads: 0 }));
-    const sectionOf = (element: Element) =>
-      headings.findLastIndex(
-        (heading) =>
-          heading === element ||
-          heading.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING,
-      );
+    const changeCounts = headings.map(() => 0);
     for (const change of changes) {
-      const count = counts[sectionOf(change)];
-      if (count) count.changes++;
+      const section = sectionOf(change);
+      if (section >= 0) changeCounts[section]!++;
     }
-    for (const [cell, { element }] of slots) {
-      const count = counts[sectionOf(element)];
-      if (!count) continue;
-      count.threads += cell.querySelectorAll(
-        '[data-marker-id]:not([data-marker-id="new-comment"])',
-      ).length;
-    }
-    outline.replaceChildren(
+    outline.append(
       ...headings.map((heading, i) => {
-        const { changes, threads } = counts[i]!;
+        const count = changeCounts[i]!;
         const name = heading.cloneNode(true) as Element;
         name.querySelectorAll(".word-removed").forEach((element) => element.remove());
         const link = h(
           "button",
           { type: "button", onclick: () => heading.scrollIntoView({ block: "start" }) },
           h("span", { className: "name", textContent: name.textContent }),
-          changes > 0 && h("span", { className: "dot", title: plural(changes, "change") }),
-          threads > 0 &&
-            h("span", { textContent: `💬 ${threads}`, title: plural(threads, "comment thread") }),
+          count > 0 && h("span", { className: "dot", title: plural(count, "change") }),
+          threadCounts[i]!,
         );
         link.style.paddingLeft = `${8 + (Number(heading.tagName[1]) - top) * 12}px`;
         return link;
       }),
     );
+  }
+
+  /**
+   * Changes the counts in place: GitHub updates its table when the mouse is pressed, and
+   * a link that is replaced during a click never gets it.
+   */
+  function countThreads() {
+    const counts = headings.map(() => 0);
+    for (const [cell, { element }] of slots) {
+      const section = sectionOf(element);
+      if (section < 0) continue;
+      counts[section]! += cell.querySelectorAll(
+        '[data-marker-id]:not([data-marker-id="new-comment"])',
+      ).length;
+    }
+    counts.forEach((count, i) => {
+      const label = threadCounts[i]!;
+      label.hidden = count === 0;
+      label.textContent = `💬 ${count}`;
+      label.title = plural(count, "comment thread");
+    });
   }
 
   function goToChange(direction: 1 | -1) {
@@ -434,6 +448,7 @@ export function mountView(
     );
   }
   tools.hidden = changes.length === 0;
+  buildOutline();
   outline.hidden = headings.length < 2;
   aside.hidden = tools.hidden && outline.hidden;
 

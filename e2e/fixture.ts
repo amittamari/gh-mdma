@@ -21,11 +21,7 @@ export interface Fixture {
   files: FixtureFile[];
   split?: boolean;
   isCollapsed?: boolean;
-  /** Shown on comments. */
-  author?: string;
   css?: string;
-  /** HTML above the files. */
-  header?: string;
 }
 
 export const boxId = (path: string) => `diff-${createHash("sha256").update(path).digest("hex")}`;
@@ -53,7 +49,7 @@ function rowsOf({ before, after, onPage = after, isFar = () => false }: FixtureF
 }
 
 export async function serve(context: BrowserContext, fixture: Fixture) {
-  const { files, split = false, isCollapsed = false, author, css = "", header = "" } = fixture;
+  const { files, split = false, isCollapsed = false, css = "" } = fixture;
   const script = buildSync({
     entryPoints: ["e2e/github-page.jsx"],
     bundle: true,
@@ -64,7 +60,6 @@ export async function serve(context: BrowserContext, fixture: Fixture) {
   const data = {
     split,
     isCollapsed,
-    author,
     files: files.map((file) => ({
       path: file.path,
       digest: boxId(file.path).slice("diff-".length),
@@ -96,7 +91,7 @@ export async function serve(context: BrowserContext, fixture: Fixture) {
     if (request.headers().accept === "application/json") return route.fulfill({ json: changes });
     return route.fulfill({
       contentType: "text/html",
-      body: `<!doctype html><meta charset="utf-8"><style>${css}</style><body>${header}<div id="root"></div>
+      body: `<!doctype html><meta charset="utf-8"><style>${css}</style><body><div id="root"></div>
         <script>window.fixture = ${JSON.stringify(data)}</script><script src="/page.js"></script>`,
     });
   });

@@ -3,21 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-const { files, split, isCollapsed, author } = window.fixture;
-
-/** A comment, with just enough Markdown for quotes. */
-function Comment({ text }) {
-  const lines = text.split("\n");
-  const quoted = lines.filter((line) => line.startsWith("> ")).map((line) => line.slice(2));
-  const rest = lines.filter((line) => !line.startsWith("> ")).join("\n").trim();
-  return (
-    <>
-      {author && <strong className="author">{author}</strong>}
-      {quoted.length > 0 && <blockquote>{quoted.join("\n")}</blockquote>}
-      <div>{rest}</div>
-    </>
-  );
-}
+const { files, split, isCollapsed } = window.fixture;
 
 function Form({ title, onSubmit, onClose }) {
   const input = useRef(null);
@@ -29,10 +15,10 @@ function Form({ title, onSubmit, onClose }) {
   if (!isReady) return <div role="status">Loading comment editor</div>;
   return (
     <div data-marker-id="new-comment" style={{ padding: 12 }}>
-      <div className="form-title">Add a comment on {title}</div>
+      <div>Add a comment on {title}</div>
       <textarea ref={input} value={text} onChange={(event) => setText(event.target.value)} rows={4} style={{ display: "block", width: "100%" }} />
       <button onClick={onClose}>Cancel</button>
-      <button className="primary" onClick={() => onSubmit(text)}>Start a review</button>
+      <button onClick={() => onSubmit(text)}>Start a review</button>
     </div>
   );
 }
@@ -115,7 +101,7 @@ function DiffTable({ file, rows, digest }) {
                 <div style={{ width: "100%", maxWidth: 760, marginLeft: -14, marginRight: -84 }}>
                   {own.map((text, i) => (
                     <div key={i} data-marker-id={i} style={{ border: "1px solid gray", padding: 12 }}>
-                      <Comment text={text} /> <button className="reply">Reply</button>
+                      {text} <button>Reply</button>
                     </div>
                   ))}
                   {form?.id === id && (
@@ -168,7 +154,7 @@ function DiffTable({ file, rows, digest }) {
     <table data-diff-anchor={`diff-${digest}`} role="grid" style={{ width: "100%", tableLayout: "fixed" }}>
       <tbody>
         {rows.map((row) => (
-          <tr key={row.key} data-mark={row.mark} onMouseUp={() => (dragging.current = null)}>
+          <tr key={row.key} onMouseUp={() => (dragging.current = null)}>
             {split ? (
               <>
                 {cells(row, "left", true)}

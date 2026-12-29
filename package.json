@@ -1,6 +1,6 @@
 {
   "name": "gh-mdma",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Markdown made awesome: read and review Markdown in GitHub pull requests.",
   "license": "MIT",
   "private": true,

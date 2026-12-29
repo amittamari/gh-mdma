@@ -84,6 +84,11 @@ describe("countHiddenChanges", () => {
     expect(compare("text", "text\n\n<!-- secret -->").hidden).toBe(1);
   });
 
+  it("ignores an unchanged last line that is no longer the last", () => {
+    const code = "```js\na\n```";
+    expect(compare(code, `${code}\n\n> [!TIP]\n> text`).hidden).toBe(0);
+  });
+
   it("ignores visible changes and table delimiters", () => {
     expect(compare("| a |\n|---|\n| 1 |", "| a |\n|:-----|\n| 2 |").hidden).toBe(0);
   });

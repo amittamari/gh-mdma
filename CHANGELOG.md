@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 (alpha)
+
+- Fixed: outline links could do nothing after commenting.
+- Fixed: the note about changed lines that can't be seen appeared when a file's last line had not changed.
+
 ## 0.1.0 (alpha)
 
 First public version.
