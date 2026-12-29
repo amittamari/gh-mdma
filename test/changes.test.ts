@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareBlocks, countHiddenChanges, showChanges } from "../src/changes";
+import { changedShare, compareBlocks, countHiddenChanges, showChanges } from "../src/changes";
 import { renderMarkdown } from "../src/markdown";
 
 const url = "https://github.com/o/r/blob/sha/a.md";
@@ -23,6 +23,22 @@ function compare(before: string, after: string) {
   host.append(head.content);
   return { host, hidden, types, elements, base };
 }
+
+describe("changedShare", () => {
+  it("counts an edited line once and ignores blank lines", () => {
+    expect(changedShare("a\n\nb\nc\nd", "a\nb\n\n\nc\nD\n")).toBe(0.25);
+  });
+
+  it("counts removed lines", () => {
+    expect(changedShare("a\nb\nc\nd", "a\nb")).toBe(0.5);
+  });
+
+  it("takes new and removed files as fully changed", () => {
+    expect(changedShare(null, "a")).toBe(1);
+    expect(changedShare("a", null)).toBe(1);
+    expect(changedShare("", "")).toBe(0);
+  });
+});
 
 describe("showChanges", () => {
   it("marks nothing when the text is the same", () => {

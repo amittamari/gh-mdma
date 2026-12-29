@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Small changes stay in GitHub's diff. The reader opens by itself for new files and when at least 20% of the lines changed.
+- A settings popup, behind the extension's icon, changes when the reader opens by itself. It needs the `storage` permission.
+- A new icon.
+
 ## 0.1.1 (alpha)
 
 - Fixed: outline links could do nothing after commenting.

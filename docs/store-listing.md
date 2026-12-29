@@ -22,6 +22,7 @@ gh-mdma shows the Markdown files of a GitHub pull request as rendered documents,
 - Comments use GitHub's own form, so drafts and reviews work as usual
 - Threads appear below the text they are about
 - An outline shows which sections have changes and threads
+- Small changes stay in GitHub's diff, and you choose what counts as small
 
 It works in your existing GitHub session: no token, no server, no tracking.
 
@@ -33,5 +34,6 @@ gh-mdma is an independent open source project. It is not affiliated with or endo
 
 - **Single purpose:** Show Markdown files in GitHub pull requests as rendered documents that can be commented on.
 - **Host access to github.com:** The extension adds its reader to pull request pages. GitHub moves between pages without reloading, so it has to be present on the whole site to appear when a pull request is opened. It does nothing on other pages.
+- **`storage` permission:** Saves when the reader opens by itself, which is chosen in the extension's popup.
 - **Remote code:** No. All code is in the package.
 - **Data usage:** It handles website content (the text of the Markdown files being reviewed), in the browser tab only. Nothing is collected or sent anywhere other than GitHub.

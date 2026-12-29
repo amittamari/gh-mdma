@@ -78,7 +78,7 @@ export async function serve(context: BrowserContext, fixture: Fixture) {
       },
     },
   };
-  await context.route("**/*", (route) => {
+  await context.route("https://**/*", (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
     const [, version, path] = /\/_styled\/(base1|head1)\/(.+)$/.exec(pathname) ?? [];

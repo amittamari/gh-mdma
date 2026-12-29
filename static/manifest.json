@@ -11,6 +11,11 @@
     "48": "icons/48.png",
     "128": "icons/128.png"
   },
+  "action": {
+    "default_title": "gh-mdma settings",
+    "default_popup": "popup.html"
+  },
+  "permissions": ["storage"],
   "content_scripts": [
     {
       "matches": ["https://github.com/*"],

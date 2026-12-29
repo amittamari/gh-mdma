@@ -1,3 +1,12 @@
+/** The part of Chrome's extension API that is used here. */
+declare const chrome: {
+  storage: {
+    sync: {
+      get<T extends object>(defaults: T): Promise<T>;
+      set(items: object): Promise<void>;
+    };
+  };
+};
 declare module "*.css" {
   const text: string;
   export default text;

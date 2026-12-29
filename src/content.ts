@@ -1,3 +1,4 @@
+import { changedShare } from "./changes";
 import { h } from "./dom";
 import {
   type Comparison,
@@ -9,14 +10,15 @@ import {
 } from "./github";
 import { HEADER, TABLE } from "./native";
 import pageCss from "./page.css";
+import { loadSettings } from "./settings";
 import { type FileSources, mountView, type View } from "./view";
 
 interface FileState {
   button: HTMLButtonElement;
   view: View | null;
   isLoading: boolean;
-  /** Set when the viewer chose the source, or when the reader could not load. */
-  isOff: boolean;
+  /** `auto` until the viewer presses the button or the settings decide. */
+  choice: "auto" | "on" | "off";
 }
 
 /** What is loaded for the current page. Replaced when GitHub navigates to another one. */
@@ -73,20 +75,42 @@ function setView(state: FileState, view: View | null) {
   state.button.setAttribute("aria-pressed", String(view !== null));
 }
 
+/** Leaves GitHub's diff in place. Fails if the viewer asked for the reader in the meantime. */
+function keepDiff(state: FileState, reason: string): boolean {
+  if (state.choice !== "auto") return false;
+  state.choice = "off";
+  state.button.title = `${reason} Press to open the reader.`;
+  return true;
+}
+
 async function show(owner: Page, container: HTMLElement, state: FileState) {
   state.isLoading = true;
   try {
+    const settings = state.choice === "auto" ? await loadSettings() : null;
+    if (
+      settings?.autoOpen === "never" &&
+      keepDiff(state, "The reader is set not to open by itself.")
+    ) {
+      return;
+    }
     const comparison = await owner.getComparison();
     const sources = await owner.getSources(container.id);
+    if (
+      settings?.autoOpen === "large" &&
+      changedShare(sources.base, sources.head) * 100 < settings.minPercent &&
+      keepDiff(state, "Small change.")
+    ) {
+      return;
+    }
     // The page may have moved on while loading.
     const table = container.querySelector<HTMLElement>(TABLE);
-    if (page !== owner || state.isOff || !table) return;
+    if (page !== owner || state.choice === "off" || !table) return;
     setView(state, mountView(owner.pr, comparison, sources, container, table));
     state.button.title = "Switch between the reader and GitHub's diff";
   } catch (error) {
     console.error("gh-mdma:", error);
     owner.forget(container.id);
-    state.isOff = true;
+    state.choice = "off";
     state.button.title = `Could not open: ${error instanceof Error ? error.message : error}`;
     state.button.textContent = "Reader failed, retry";
   } finally {
@@ -101,11 +125,11 @@ function addFile(owner: Page, container: HTMLElement): FileState {
     textContent: "Reader",
   });
   button.setAttribute("aria-pressed", "false");
-  const state: FileState = { button, view: null, isLoading: false, isOff: false };
+  const state: FileState = { button, view: null, isLoading: false, choice: "auto" };
   button.onclick = () => {
     button.textContent = "Reader";
-    state.isOff = state.view !== null;
-    if (state.isOff) {
+    state.choice = state.view ? "off" : "on";
+    if (state.choice === "off") {
       setView(state, null);
       return;
     }
@@ -149,7 +173,7 @@ function update() {
     }
     const table = container.querySelector(TABLE);
     if (state.view && state.view.table !== table) setView(state, null);
-    if (table && !state.view && !state.isOff && !state.isLoading) show(page, container, state);
+    if (table && !state.view && state.choice !== "off" && !state.isLoading) show(page, container, state);
   }
 }
 

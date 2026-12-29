@@ -2,7 +2,7 @@ import { cp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import * as esbuild from "esbuild";
 
 const options = {
-  entryPoints: ["src/content.ts"],
+  entryPoints: ["src/content.ts", "src/popup.ts"],
   bundle: true,
   minify: true,
   format: "iife",

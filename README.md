@@ -1,6 +1,10 @@
-# gh-mdma
+<div align="center">
+  <img src="docs/icon.svg" width="140" alt="A two-tone pill with the Markdown logo on it">
+  <h1>gh-mdma</h1>
+  <p><b>M</b>ark<b>d</b>own <b>m</b>ade <b>a</b>wesome.<br>Take one before every review.</p>
+</div>
 
-**M**ark**d**own **m**ade **a**wesome: a Chrome extension for reading and reviewing Markdown in GitHub pull requests.
+A Chrome extension for reading and reviewing Markdown in GitHub pull requests. The only thing it alters is your diff.
 
 It shows the rendered document right in the **Files changed** tab, in a centered column, and lets you comment on it with GitHub's own comment box.
 
@@ -24,13 +28,25 @@ Then open `chrome://extensions`, turn on Developer mode, choose **Load unpacked*
 
 ## Use
 
-Sign in to GitHub and open the **Files changed** tab of a pull request. Markdown files open in the reader. The **Reader** button in the file's header switches to GitHub's diff and back.
+Sign in to GitHub and open the **Files changed** tab of a pull request. New Markdown files and big changes open in the reader. Small changes stay in GitHub's diff, so you don't have to look for one fixed typo in a whole document. The **Reader** button in the file's header switches between the two.
 
 - Hover a row of text and press **+** to comment on its source line. Pointing at the button highlights what the comment will be on. GitHub comments on whole lines, so a paragraph written as one line is commented on as a whole.
 - Select text to comment on exactly the lines it covers, with the text quoted in the comment.
 - GitHub's comment form opens right there, with everything it normally offers. Threads, including ones you just submitted, appear below the text they are about, even with comments set to collapsed on GitHub.
 - A thin bar marks changed blocks, and changed words are underlined or struck through. New files have no marks.
 - The outline shows which sections have changes and threads.
+
+### Dosage
+
+Click the extension's icon in Chrome's toolbar to choose when the reader opens by itself:
+
+| Setting | Opens by itself |
+|---|---|
+| Always | Every Markdown file |
+| For big changes (default) | New files, and files with at least 20% of their lines changed. You can set the percentage. |
+| Never | Nothing, until you press **Reader** |
+
+Reload open pull requests after changing it.
 
 ## How it works
 
@@ -39,11 +55,14 @@ Sign in to GitHub and open the **Files changed** tab of a pull request. Markdown
 - `src/text.ts` finds the source lines of a selection and turns it into a quote.
 - `src/native.ts` drives GitHub's diff table. The table stays in the page, invisible, and the extension selects lines and presses **+** in it as a person would.
 - `src/page.css` lifts the comment forms and threads out of that table, and `src/view.ts` places them below the matching text. GitHub's elements are never moved, so its own code keeps working.
+- `src/content.ts` finds the files and decides which ones open by themselves. `src/popup.ts` is the settings popup.
 - `src/github.ts` reads the files through your browser session. There is no token and no other server, and only GitHub's own form posts anything.
 
 Before opening a form, the extension checks that GitHub's line has the text it expects, so a comment can't land on the wrong line of an outdated page.
 
-## Limits
+## Side effects
+
+Known limits:
 
 - GitHub's markup and data routes are undocumented, so a GitHub change can break the extension. The assumptions are in `src/native.ts`, `src/page.css` and `src/github.ts`.
 - It needs the current **Files changed** page, not the classic one.
@@ -52,7 +71,7 @@ Before opening a form, the extension checks that GitHub's line has the text it e
 
 ## Privacy
 
-There is no server, tracking or token. See the [privacy policy](PRIVACY.md).
+There is no server, tracking or token. What you take is your business. See the [privacy policy](PRIVACY.md).
 
 ## Develop
 
@@ -63,6 +82,7 @@ pnpm test
 pnpm test:e2e   # needs `pnpm exec playwright install chromium` once
 pnpm run package  # builds gh-mdma.zip
 pnpm demo       # records the demo video, see demo/record.ts
+pnpm icons      # draws the icons from docs/icon.svg
 ```
 
 To release, set the version in `static/manifest.json` and `package.json`, update `CHANGELOG.md` and push a tag such as `v0.1.0`. The text for the Chrome Web Store is in [docs/store-listing.md](docs/store-listing.md).

@@ -61,6 +61,8 @@ start(stage);
 
 const NEW = "# New file\n\nHello there.\n\n## Next\n\nMore text.";
 
+const LONG = `# Long file\n\n${Array.from({ length: 20 }, (_, i) => `Line ${i}.`).join("\n\n")}\n`;
+
 const CSS = `
 :root { --fontStack-sansSerif: "Mona Sans VF", sans-serif; --fontStack-monospace: Menlo, monospace; }
 body { margin: 16px; font-family: sans-serif; }
@@ -90,6 +92,7 @@ async function open({ split = false, isCollapsed = false, planOnPage = HEAD, wid
         isFar: (line) => line === 15,
         threads: { R10: ["Nice list"] },
       },
+      { path: "docs/long.md", before: LONG, after: LONG.replace("Line 7.", "Line seven.") },
       { path: "src/a.ts", before: "a", after: "b" },
     ],
   });
@@ -208,6 +211,51 @@ test("switches to the source and back, also from GitHub's rich diff", async () =
   await expect(plan().getByText("GitHub's rich diff")).toBeVisible();
   await toggle.click();
   await expect(plan().locator("article h1")).toHaveText("Launch plan");
+});
+
+test("keeps GitHub's diff for a small change until asked", async () => {
+  await open();
+  const long = box("docs/long.md");
+  const toggle = long.getByRole("button", { name: "Reader" });
+  await expect(toggle).toHaveAttribute("title", /^Small change/);
+  await expect(long.locator("gh-mdma-view")).toHaveCount(0);
+  await toggle.click();
+  await expect(long.locator("article h1")).toHaveText("Long file");
+});
+
+test("opens files as the settings say", async () => {
+  await open();
+  const manager = await context.newPage();
+  await manager.goto("chrome://extensions");
+  const id = await manager.evaluate(
+    async () => (await (window as any).chrome.developerPrivate.getExtensionsInfo())[0].id,
+  );
+  const settings = await context.newPage();
+  await settings.setViewportSize({ width: 332, height: 340 });
+  await settings.goto(`chrome-extension://${id}/popup.html`);
+  await expect(settings.getByRole("radio", { name: "For big changes" })).toBeChecked();
+  await expect(settings.locator("output")).toHaveText("20%");
+  await settings.screenshot({ path: "test-results/settings.png" });
+  const saved = settings.locator("p[role=status]");
+
+  await settings.getByRole("slider").fill("5");
+  await expect(saved).toContainText("Saved");
+  await page.reload();
+  // One of its 21 lines changed, which is just below 5%.
+  await expect(box("docs/long.md").getByRole("button", { name: "Reader" })).toHaveAttribute("title", /^Small change/);
+
+  await settings.getByRole("radio", { name: "Always" }).check();
+  await expect.poll(() => settings.evaluate(() => (window as any).chrome.storage.sync.get())).toEqual({ autoOpen: "always", minPercent: 5 });
+  await page.reload();
+  await expect(box("docs/long.md").locator("article h1")).toHaveText("Long file");
+
+  await settings.getByRole("radio", { name: "Never" }).check();
+  await expect.poll(() => settings.evaluate(() => (window as any).chrome.storage.sync.get())).toEqual({ autoOpen: "never", minPercent: 5 });
+  await page.reload();
+  await expect(plan().getByRole("button", { name: "Reader" })).toHaveAttribute("title", /not to open by itself/);
+  await expect(page.locator("gh-mdma-view")).toHaveCount(0);
+  await settings.reload();
+  await expect(settings.getByRole("radio", { name: "Never" })).toBeChecked();
 });
 
 test("leaves when GitHub navigates away", async () => {
