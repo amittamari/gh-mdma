@@ -19,6 +19,7 @@ gh-mdma shows the Markdown files of a GitHub pull request as rendered documents,
 
 - Changed words and blocks are marked in the rendered text
 - Select text to quote it in a comment, or press + on any line
+- Suggest an edit to the text you selected
 - Comments use GitHub's own form, so drafts and reviews work as usual
 - Threads appear below the text they are about
 - An outline shows which sections have changes and threads

@@ -120,3 +120,18 @@ export function quote(selection: Range, picked: { element: Element; block: Block
   if (previous === "code") lines.push("```");
   return lines.map((line) => `> ${line}`.trimEnd()).join("\n");
 }
+
+/** Text for GitHub's comment form, and where in it to start typing. */
+export interface Insertion {
+  text: string;
+  caret: number;
+}
+
+/** Whole source lines as a GitHub suggestion, to be edited in the comment form. */
+export function suggestion(lines: string[]): Insertion {
+  const source = lines.join("\n");
+  const runs = source.match(/`{3,}/g) ?? [];
+  const fence = "`".repeat(Math.max(2, ...runs.map((run) => run.length)) + 1);
+  const upToCaret = `${fence}suggestion\n${source}`;
+  return { text: `${upToCaret}\n${fence}\n`, caret: upToCaret.length };
+}

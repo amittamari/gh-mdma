@@ -109,19 +109,28 @@ nav button:hover { color: var(--fg); background: var(--hover); }
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 6px;
   height: 32px;
-  padding: 0 10px;
+  padding: 0 10px 0 2px;
   font-size: 12px;
-  font-weight: 500;
   white-space: nowrap;
   color: var(--fg);
-  background: linear-gradient(var(--tint, transparent) 0 0) var(--overlay-bgColor, #fff);
+  background: var(--overlay-bgColor, #fff);
   border-radius: 6px;
   box-shadow: var(--shadow-floating-small, 0 0 0 1px #d1d9e080, 0 6px 12px -3px #25292e0a, 0 6px 18px 0 #25292e1f);
 }
-.add-selection:hover { --tint: var(--hover); }
+.add-selection button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  font-weight: 500;
+  color: inherit;
+  border-radius: 4px;
+}
+.add-selection button:hover { background: var(--hover); }
 .add-selection svg, .lines { color: var(--fg-muted); }
+.lines { margin-left: 6px; }
 .lines { font-weight: 400; font-variant-numeric: tabular-nums; }
 
 .notice { display: flex; gap: 8px; margin: 0 0 24px; font-size: 12px; line-height: 16px; color: var(--fg-muted); }

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Suggest**, next to **Quote**, opens GitHub's comment form with the selected lines as a suggested edit.
+
 ## 0.2.2 (alpha)
 
 - Fixed: the **Reader** button did nothing while a file showed GitHub's rich diff.
