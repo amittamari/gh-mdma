@@ -88,6 +88,13 @@ describe("GitHub flavour", () => {
     expect([...host.querySelectorAll("h2")].map((h) => h.id)).toEqual(["a-b", "a-b-1"]);
   });
 
+  it("keeps the source lines of diagrams", () => {
+    const { host, lines } = render("```mermaid\nflowchart LR\nA --> \"B\"\n```");
+    expect(lines).toEqual(["code 2-2", "code 3-3"]);
+    expect(host.querySelector("[data-diagram]")!.getAttribute("data-diagram")).toBe('flowchart LR\nA --> "B"\n');
+    expect(host.querySelectorAll(".diagram details .line")).toHaveLength(2);
+  });
+
   it("does not turn file names into links", () => {
     expect(render("see README.md").host.querySelector("a")).toBeNull();
   });

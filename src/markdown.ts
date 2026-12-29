@@ -35,7 +35,12 @@ export const BLOCK_ATTRIBUTE = "data-mdma";
 interface RenderEnv {
   [key: string | symbol]: unknown;
   addBlock(kind: string, map: [number, number]): string | null;
+  /** Keeps a text out of the HTML while that is sanitized, and returns its number. */
+  keep(text: string): number;
 }
+
+/** Attributes with a kept text. */
+const KEPT = ["data-math", "data-diagram"];
 
 /** YAML front matter at the top of the file, shown as a YAML code block. */
 function frontMatter(state: StateBlock, startLine: number, endLine: number, silent: boolean) {
@@ -152,19 +157,24 @@ function renderCode(token: Token, firstLine: number, env: RenderEnv): string {
 }
 
 /** A placeholder, since the document is sanitized before formulas are drawn. */
-function renderMath(source: string): string {
-  const text = md.utils.escapeHtml(source);
-  return `<span class="math" data-math="${text}">${text}</span>`;
+function renderMath(source: string, env: RenderEnv): string {
+  return `<span class="math" data-math="${env.keep(source)}">${md.utils.escapeHtml(source)}</span>`;
 }
 
-md.renderer.rules.math = (tokens, i) => renderMath(tokens[i]!.content);
+md.renderer.rules.math = (tokens, i, _options, env) =>
+  renderMath(tokens[i]!.content, env as RenderEnv);
 md.renderer.rules.fence = (tokens, i, _options, env) => {
   const { info, markup, content, map } = tokens[i]!;
-  if (info.trim().toLowerCase() !== "math") {
-    return renderCode(tokens[i]!, map![0] + 1, env as RenderEnv);
+  const language = info.trim().toLowerCase();
+  if (language !== "math") {
+    const code = renderCode(tokens[i]!, map![0] + 1, env as RenderEnv);
+    if (language !== "mermaid") return code;
+    // The lines stay, to be commented on and compared. The drawing is added to the page.
+    const source = (env as RenderEnv).keep(content);
+    return `<div class="diagram" data-diagram="${source}"><details><summary>Source</summary>${code}</details></div>\n`;
   }
   const id = (env as RenderEnv).addBlock("math", map!);
-  const math = renderMath(`${markup}math\n${content}${markup}`);
+  const math = renderMath(`${markup}math\n${content}${markup}`, env as RenderEnv);
   return `<div${id ? ` ${BLOCK_ATTRIBUTE}="${id}"` : ""}>${math}</div>\n`;
 };
 md.renderer.rules.code_block = (tokens, i, _options, env) =>
@@ -242,7 +252,9 @@ function addHeadingIds(content: DocumentFragment) {
 export function renderMarkdown(source: string, options: RenderOptions): RenderedDocument {
   const lines = source.split("\n");
   const blocks: Block[] = [];
+  const kept: string[] = [];
   const env: RenderEnv = {
+    keep: (text) => kept.push(text) - 1,
     addBlock(kind, [from, to]) {
       while (to > from + 1 && !lines[to - 1]?.trim()) to--;
       const id = `${options.side}-${blocks.length}`;
@@ -252,6 +264,13 @@ export function renderMarkdown(source: string, options: RenderOptions): Rendered
     },
   };
   const { content } = sanitize(md.render(source, env));
+  for (const name of KEPT) {
+    for (const element of content.querySelectorAll(`[${name}]`)) {
+      const text = kept[Number(element.getAttribute(name))];
+      if (text === undefined) element.removeAttribute(name);
+      else element.setAttribute(name, text);
+    }
+  }
   content.querySelectorAll("img").forEach((image) => fixImage(image, options));
   content.querySelectorAll("a").forEach((link) => fixLink(link, options));
   addHeadingIds(content);

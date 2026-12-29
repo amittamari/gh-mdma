@@ -26,6 +26,21 @@ export interface Fixture {
   css?: string;
 }
 
+/** Stands in for GitHub's diagram viewer. It draws nothing, but tells its size. */
+const VIEWER = `<!doctype html><body><script>
+  const say = (body, payload = {}) => parent.postMessage({ type: "render", body, payload, identity: name }, "*");
+  addEventListener("message", ({ data }) => {
+    const { body } = JSON.parse(data);
+    if (body.cmd === "ack") say("code_rendering_service:markdown:get_data");
+    if (body.cmd !== "code_rendering_service:data:ready") return;
+    const { data: diagram } = body[body.cmd];
+    document.body.append(diagram);
+    if (diagram.startsWith("flowchart")) say("ready", { height: 150, ack: true });
+    else say("error", { error: "Parse error on line 1\\n   \\n  For more information, see https://docs.github.com" });
+  });
+  onload = () => say("hello");
+</script>`;
+
 const PROXY = "https://camo.githubusercontent.com/";
 const IMAGE = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><rect width="80" height="20" fill="teal"/></svg>`;
 
@@ -103,6 +118,9 @@ export async function serve(context: BrowserContext, fixture: Fixture) {
     if (rendered) {
       if (hasNoRendered) return route.fulfill({ status: 500 });
       return route.fulfill({ json: { payload: { x: { richText: richText(shown === "base1" ? rendered.before : rendered.after) } } } });
+    }
+    if (request.url().startsWith("https://viewscreen.githubusercontent.com/markdown/mermaid")) {
+      return route.fulfill({ contentType: "text/html", body: VIEWER });
     }
     if (request.url().startsWith(PROXY)) {
       return route.fulfill({ contentType: "image/svg+xml", body: IMAGE });

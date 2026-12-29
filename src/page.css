@@ -16,7 +16,7 @@
   width: var(--mdma-width, 100%);
   margin: 0 !important;
   padding: 0 !important;
-  visibility: visible;
+  visibility: var(--mdma-visibility, visible);
 }
 [data-mdma-reading] [data-inline-markers] > :first-child {
   max-width: none !important;

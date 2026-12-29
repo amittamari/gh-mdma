@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { buildSync } from "esbuild";
+import type * as diagrams from "../src/diagrams";
 import type * as github from "../src/github";
 import type * as native from "../src/native";
 
@@ -7,7 +8,7 @@ import type * as native from "../src/native";
 // extension's own code in the page, so they can't drift from it. The built extension has to be
 // loaded for the last one. They open a comment form, but never submit it.
 
-type Source = typeof github & typeof native;
+type Source = typeof diagrams & typeof github & typeof native;
 declare const mdma: Source;
 
 export interface Result {
@@ -19,7 +20,7 @@ export interface Result {
 const bundle = () =>
   buildSync({
     stdin: {
-      contents: `export * from "./src/github"; export * from "./src/native";`,
+      contents: `export * from "./src/diagrams"; export * from "./src/github"; export * from "./src/native";`,
       resolveDir: process.cwd(),
     },
     bundle: true,
@@ -90,6 +91,28 @@ export async function checkAssumptions(page: Page, report: (result: Result) => v
     );
     if (!isFound) throw new Error(`There is no proxied address for ${original}.`);
     if (!original) return "no images from other sites in this file";
+  });
+
+  await check("GitHub's viewer draws diagrams, and says what is wrong with others", async () => {
+    const answers = await page.evaluate(() =>
+      Promise.all(
+        ["flowchart LR\nA --> B", "not a diagram"].map(async (source) => {
+          const { frame, done, dispose } = mdma.drawDiagram(source);
+          frame.style.cssText = "position: fixed; top: 0; left: 0; width: 600px";
+          document.body.append(frame);
+          const answer = await done.then(() => frame.offsetHeight, (error: Error) => error.message);
+          dispose();
+          frame.remove();
+          return answer;
+        }),
+      ),
+    );
+    const [height, reason] = answers;
+    if (typeof height !== "number") throw new Error(height);
+    if (height < 50) throw new Error(`The height of a diagram is ${height}.`);
+    if (typeof reason !== "string" || /did not answer/.test(reason)) {
+      throw new Error("A broken diagram is not reported.");
+    }
   });
 
   await check("Every file has a header", () => page.locator(HEADER).first().waitFor({ timeout: 15_000 }));
