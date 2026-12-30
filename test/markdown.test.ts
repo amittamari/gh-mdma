@@ -30,8 +30,8 @@ describe("source lines", () => {
     ]);
   });
 
-  it("tracks loose list items through their paragraphs", () => {
-    expect(render("- one\n\n- two\n\n  more").lines).toEqual(["p 1-1", "p 3-3", "p 5-5"]);
+  it("tracks an item by its first paragraph, and the others apart", () => {
+    expect(render("- one\n\n- two\n\n  more").lines).toEqual(["li 1-1", "li 3-3", "p 5-5"]);
   });
 
   it("keeps Markdown inside details nested and mapped", () => {

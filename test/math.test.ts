@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { showChanges } from "../src/changes";
+import { type OldVersions, showChanges } from "../src/changes";
 import { renderMarkdown } from "../src/markdown";
 import { loadMath, mayHaveMath, toTex } from "../src/math";
 import { quote } from "../src/text";
@@ -69,20 +69,21 @@ it("maps formulas to their lines", () => {
 
 it("marks a changed formula as a whole", () => {
   const head = render("The sum $a + c$ is $n$.");
-  showChanges(head, render("The sum $a + b$ is $n$.", "base"));
-  const marked = [...head.content.querySelectorAll("ins, del")];
-  expect(marked.map((e) => [e.tagName, e.querySelector("[data-math]")?.getAttribute("data-math")])).toEqual([
-    ["DEL", "$a + b$"],
-    ["INS", "$a + c$"],
-  ]);
-  expect(head.content.querySelectorAll("math ins, math del")).toHaveLength(0);
+  const olds: OldVersions = new Map();
+  showChanges(head, render("The sum $a + b$ is $n$.", "base"), olds);
+  const [old] = [...olds.values()].flat();
+  for (const [element, source] of [[old!, "$a + b$"], [head.content, "$a + c$"]] as const) {
+    const marked = [...element.querySelectorAll("ins, del")];
+    expect(marked.map((e) => e.querySelector("[data-math]")?.getAttribute("data-math"))).toEqual([source]);
+    expect(element.querySelectorAll("math ins, math del")).toHaveLength(0);
+  }
 });
 
 it("marks a changed math block as a whole", () => {
   const head = render("```math\na + b + c + d\n```");
   showChanges(head, render("```math\na + b + c + e\n```", "base"));
   expect(head.content.querySelectorAll(".edited")).toHaveLength(1);
-  expect(head.content.querySelectorAll("del math, ins math")).toHaveLength(2);
+  expect(head.content.querySelectorAll("ins math")).toHaveLength(1);
 });
 
 it("quotes formulas by their source", () => {

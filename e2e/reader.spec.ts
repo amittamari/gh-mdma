@@ -107,7 +107,7 @@ body { margin: 16px; font-family: sans-serif; }
 let context: BrowserContext;
 let page: Page;
 
-async function open({ split = false, isCollapsed = false, planOnPage = HEAD, width = 1500, hasNoRendered = false } = {}) {
+async function open({ split = false, isCollapsed = false, planOnPage = HEAD, width = 1500, hasNoRendered = false, extra = null as { before: string; after: string } | null } = {}) {
   context = await chromium.launchPersistentContext("", {
     channel: "chromium",
     viewport: { width, height: 900 },
@@ -143,6 +143,7 @@ async function open({ split = false, isCollapsed = false, planOnPage = HEAD, wid
         after: MATH.replace("x_i$", "x_i^2$").replace("mc^2", "mc^3").replace("Math", "Mathematics"),
       },
       { path: "src/a.ts", before: "a", after: "b" },
+      ...(extra ? [{ path: "docs/extra.md", ...extra }] : []),
     ],
   });
   page = await context.newPage();
@@ -154,6 +155,9 @@ const box = (path: string) => page.locator(`[id="${boxId(path)}"]`);
 const plan = () => box("docs/plan.md");
 const form = () => plan().locator("[data-marker-id=new-comment]");
 const posted = () => page.evaluate(() => (window as any).posted);
+
+const showAll = () => plan().getByRole("button", { name: "Show all changes" }).click();
+const bars = () => plan().locator(".bar");
 
 async function commentOn(selector: string) {
   await plan().locator(selector).hover();
@@ -212,6 +216,7 @@ for (const split of [false, true]) {
 
     test("comments on removed text on the old side", async () => {
       await open({ split });
+      await showAll();
       await commentOn("p.removed");
       await expect(form()).toContainText("line L23");
     });
@@ -260,6 +265,7 @@ test("suggests an edit to the selected lines", async () => {
 
 test("offers no edit to removed text", async () => {
   await open();
+  await showAll();
   await select("li.removed", "li.removed");
   await expect(plan().getByRole("button", { name: /^Quote and comment/ })).toBeVisible();
   await expect(plan().getByRole("button", { name: /^Suggest an edit/ })).toBeHidden();
@@ -458,7 +464,6 @@ test("reads and comments with the keyboard only", async () => {
   // Suggests an edit to several blocks.
   await page.keyboard.press("j");
   await page.keyboard.press("Shift+J");
-  await page.keyboard.press("Shift+J");
   await expect(focused).toHaveText("Pretty");
   await expect(plan().getByRole("button", { name: "Quote and comment on lines 9–10" })).toBeVisible();
   await page.keyboard.press("e");
@@ -471,6 +476,146 @@ test("reads and comments with the keyboard only", async () => {
   await expect(plan().getByRole("button", { name: /^Quote and comment/ })).toBeHidden();
   await page.keyboard.press("r");
   await expect(form().locator("textarea")).toHaveValue("> Pretty\n\n");
+});
+
+test("shows a change's old text above the new one, and puts all back", async () => {
+  await open();
+  const { height } = (await plan().locator("article").boundingBox())!;
+  await expect(plan().locator(".removed").first()).toBeHidden();
+  await bars().first().click();
+  const old = plan().locator("p.old");
+  await expect(old.locator(".word-old").first()).toHaveText("first");
+  expect((await old.boundingBox())!.y).toBeLessThan((await plan().locator("p.edited").boundingBox())!.y);
+  await showAll();
+  await page.screenshot({ path: "test-results/changes.png", fullPage: true });
+  // Closing each by hand also changes what the button does.
+  for (const bar of await bars().all()) await bar.click();
+  await expect(plan().getByRole("button", { name: "Show all changes" })).toBeVisible();
+  await expect(plan().locator(".old, .open")).toHaveCount(0);
+  expect((await plan().locator("article").boundingBox())!.height).toBeCloseTo(height, 0);
+});
+
+test("keeps the bars beside the text when the width changes", async () => {
+  await open();
+  for (const width of [1500, 1250, 1700, 900, 700]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(async () => {
+      const bar = (await bars().first().boundingBox())!;
+      const text = (await plan().locator("p.edited").boundingBox())!;
+      expect(text.x - bar.x).toBeCloseTo(16, 0);
+      expect(Math.abs(text.y - bar.y)).toBeLessThan(2);
+    }).toPass({ timeout: 3000 });
+  }
+});
+
+test("keeps the keys working when a key closes a change", async () => {
+  await open();
+  await plan().locator("article").focus();
+  await page.keyboard.press("n");
+  await page.keyboard.press("n");
+  const removed = plan().locator("li.removed");
+  await expect(removed).toBeFocused();
+  await page.keyboard.press("o");
+  await expect(removed).toBeHidden();
+  // The browser takes the focus from hidden text a moment later.
+  await page.waitForTimeout(300);
+  await page.keyboard.press("o");
+  await expect(removed).toBeVisible();
+  await page.keyboard.press("o");
+  await page.waitForTimeout(300);
+  await page.keyboard.press("n");
+  await expect(plan().locator("tr.edited")).toBeFocused();
+  // From the old text of a change.
+  await page.keyboard.press("k");
+  await expect(plan().locator("tr.old")).toBeFocused();
+  await page.keyboard.press("o");
+  await expect(plan().locator("tr.edited")).toBeFocused();
+});
+
+test("goes on from a change that was opened by hand, and leaves it open", async () => {
+  await open();
+  const isOpen = async () =>
+    Promise.all((await bars().all()).map((bar) => bar.getAttribute("aria-expanded").then((value) => value === "true")));
+  await bars().nth(1).click();
+  await plan().getByRole("button", { name: "Next change" }).click();
+  expect(await isOpen()).toEqual([false, true, true, false, false]);
+  await plan().getByRole("button", { name: "Next change" }).click();
+  expect(await isOpen()).toEqual([false, true, false, true, false]);
+});
+
+test("opens a section again that was closed by hand", async () => {
+  const before = "# Notes\n\n<details>\n<summary>More</summary>\n\nkept\n\nold words here\n\n</details>\n\nkept too\n\nlast old words\n";
+  await open({ extra: { before, after: before.replaceAll("old", "new") } });
+  const file = box("docs/extra.md");
+  const section = file.locator("article details");
+  const focused = file.locator("article [data-mdma]:focus");
+  await file.locator("article").focus();
+  await page.keyboard.press("n");
+  await expect(focused).toHaveText("new words here");
+  await section.locator("summary").click();
+  await expect(focused).toHaveCount(0);
+  await page.keyboard.press("n");
+  await expect(focused).toHaveText("new words here");
+  await page.keyboard.press("n");
+  await expect(focused).toHaveText("last new words");
+  // The section was closed at first.
+  await expect(section).not.toHaveAttribute("open");
+});
+
+test("keeps the buttons for changes in reach in a narrow window", async () => {
+  await open({ width: 700 });
+  await page.setViewportSize({ width: 700, height: 300 });
+  const next = plan().getByRole("button", { name: "Next change" });
+  for (let i = 0; i < 5; i++) {
+    await next.click();
+    await expect(bars().nth(i)).toHaveAttribute("aria-expanded", "true");
+    await expect(next).toBeInViewport();
+  }
+});
+
+test("takes away old text when the comment on it is cancelled", async () => {
+  await open();
+  await bars().first().click();
+  await commentOn("p.old");
+  await expect(form()).toContainText("line L3");
+  await bars().first().click();
+  await expect(plan().locator("p.old")).toBeVisible();
+  await form().getByRole("button", { name: "Cancel" }).click();
+  await expect(plan().locator("p.old")).toHaveCount(0);
+});
+
+test("keeps a comment on old text with that text", async () => {
+  await open();
+  await bars().first().click();
+  await commentOn("p.old");
+  await form().locator("textarea").fill("Why not?");
+  await form().getByRole("button", { name: "Start a review" }).click();
+  await expectBelow("p.old", plan().getByText("Why not?"));
+  const reader = plan().getByRole("button", { name: "Reader" });
+  await reader.click();
+  await reader.click();
+  await expectBelow("p.old", plan().getByText("Why not?"));
+});
+
+test("marks every section of a change in the outline", async () => {
+  const before = "# Notes\n\nkept\n\n## One\n\nold words here\n\n## Two old words\n\nkept too\n";
+  await open({ extra: { before, after: before.replaceAll("old", "new") } });
+  await expect(box("docs/extra.md").locator(".bar")).toHaveCount(1);
+  await expect(box("docs/extra.md").locator("nav .changed .name")).toHaveText(["One", "Two new words"]);
+});
+
+test("shows all changes of a big file at once", async () => {
+  const lines = Array.from({ length: 1500 }, (_, i) => `- Item ${i} says something`);
+  const after = lines.map((line, i) => (i % 2 ? `${line} else` : line)).join("\n");
+  await open({ extra: { before: lines.join("\n"), after } });
+  const big = box("docs/extra.md");
+  const time = await big.getByRole("button", { name: "Show all changes" }).evaluate((button: HTMLElement) => {
+    const start = performance.now();
+    button.click();
+    return performance.now() - start;
+  });
+  await expect(big.locator("li.old")).toHaveCount(750);
+  expect(time).toBeLessThan(1500);
 });
 
 test("offers a selection extended with the browser's keys", async () => {
@@ -509,19 +654,25 @@ test("leaves keys to GitHub outside the reader, and with modifiers", async () =>
 test("draws diagrams, and keeps their source", async () => {
   await open();
   const file = box("docs/diagrams.md");
-  await expect(file.locator("article h1").first()).toBeVisible();
+  await expect(file.locator("article h1.added")).toBeVisible();
   const [withThread, changed, broken] = [0, 1, 2].map((i) => file.locator(".diagram").nth(i));
   await withThread!.scrollIntoViewIfNeeded();
   await expect(withThread!.locator("iframe")).toHaveCSS("height", "150px");
   await expect(withThread!.frameLocator("iframe").locator("body")).toContainText("A --> B");
 
-  // A thread or a change opens the source. Closing it hides the thread.
+  // A thread or an open change opens the source. Closing it hides the thread.
   const thread = file.locator("[data-marker-id]", { hasText: "Which B?" });
   await expect(thread).toBeVisible();
   await withThread!.getByText("Source").click();
   await expect(thread).toBeHidden();
   await expect(changed!.locator(".line.edited .word-added")).toHaveText("F");
+  await expect(changed!.locator(".line.edited")).toBeHidden();
+  const bar = file.locator(".bar").last();
+  await bar.click();
   await expect(changed!.locator(".line.edited")).toBeVisible();
+  await expect(changed!.locator(".line.old .word-old")).toHaveText("E");
+  await bar.click();
+  await expect(changed!.locator(".line.edited")).toBeHidden();
 
   // One that can't be drawn says why, and shows its source.
   await broken!.scrollIntoViewIfNeeded();
@@ -582,7 +733,7 @@ test("draws math, and comments on and quotes it", async () => {
   const file = box("docs/math.md");
   await expect(file.getByRole("button", { name: "Reader" })).toHaveAttribute("title", /./);
   if ((await file.locator("article").count()) === 0) await file.getByRole("button", { name: "Reader" }).click();
-  await expect(file.locator("article math")).toHaveCount(5); // Two of them twice, as they were.
+  await expect(file.locator("article math")).toHaveCount(3);
   await expect(file.locator("ins math")).toHaveCount(2);
   await file.scrollIntoViewIfNeeded();
   await page.screenshot({ path: "test-results/math.png" });
