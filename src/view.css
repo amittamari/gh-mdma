@@ -58,8 +58,9 @@ aside {
 @container (max-width: 760px) {
   .view { display: flex; flex-direction: column; padding-top: 16px; }
   .document { padding: 0 24px 0 44px; }
-  aside { position: static; order: -1; align-self: stretch; max-width: none; padding: 0 24px 0 44px; }
-  .tools { margin-bottom: 16px; }
+  /* The buttons stay in reach. */
+  aside { top: var(--covered); z-index: 3; order: -1; align-self: stretch; max-width: none; margin-bottom: 8px; padding: 0 24px 0 44px; background: var(--bg); }
+  .tools { margin: 0; padding: 4px 0; }
   nav { display: none; }
 }
 
@@ -84,7 +85,7 @@ nav button {
   border-radius: 0 6px 6px 0;
 }
 nav button::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 1px; background: var(--borderColor-muted, var(--border)); }
-nav .changed::before { width: 2px; background: var(--green); }
+nav .changed::before { width: 2px; background: var(--accent); }
 nav button:hover { color: var(--fg); background: var(--hover); }
 .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .threads { display: flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
@@ -141,7 +142,7 @@ nav button:hover { color: var(--fg); background: var(--hover); }
 article { font-size: 16px; line-height: 1.5; overflow-wrap: break-word; }
 article:focus-visible, [data-mdma]:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 2px; }
 [data-mdma] { scroll-margin: calc(var(--covered) + 16px) 0 48px; }
-article > :first-child { margin-top: 0; }
+article > :nth-child(1 of :not(.removed:not(.open), .shell:not(:has(.open)))) { margin-top: 0; }
 article > :last-child { margin-bottom: 0; }
 article :is(p, ul, ol, table, pre, blockquote, details) { margin: 0 0 16px; }
 article :is(h1, h2, h3, h4, h5, h6) { margin: 24px 0 16px; font-weight: var(--base-text-weight-semibold, 600); line-height: 1.25; scroll-margin-top: calc(var(--covered) + 16px); }
@@ -157,18 +158,19 @@ article :is(ul, ol) { padding-left: 28px; }
 article li + li { margin-top: 0.25em; }
 article li > :is(ul, ol) { margin: 0.25em 0 0; }
 .task-item { list-style: none; margin-left: -22px; }
+.task-item > :is(ul, ol) { padding-left: 50px; }
 article img { max-width: 100%; border-radius: 6px; }
 article hr { height: 1px; margin: 24px 0; background: var(--border); border: 0; }
 article summary { cursor: pointer; font-weight: 600; }
 
 article table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-variant: tabular-nums; }
 article :is(th, td) { padding: 6px 13px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
+article :is(th, td)[align="center"] { text-align: center; }
+article :is(th, td)[align="right"] { text-align: right; }
 article th { font-weight: var(--base-text-weight-semibold, 600); }
 
 article :not(pre) > code { padding: 0.2em 0.4em; font-family: var(--mono); font-size: 85%; background: var(--bgColor-neutral-muted, #818b981f); border-radius: 6px; }
 .diagram { position: relative; margin: 0 0 16px; }
-.diagram:has(.added, .edited, .removed)::before { content: ""; position: absolute; inset: 0 auto 0 -12px; width: 2px; background: var(--green); }
-.hide-changes .diagram::before { display: none; }
 .drawing { display: block; width: 100%; height: 200px; border: 0; }
 .diagram summary { font-size: 12px; color: var(--fg-muted); cursor: pointer; }
 .diagram pre { margin: 8px 0 0; }
@@ -180,7 +182,7 @@ p > .math.display:last-child { margin-bottom: 0; }
 article pre { padding: 16px 0; overflow-x: auto; font-family: var(--mono); font-size: 85%; line-height: 1.45; background: var(--bg-muted); border-radius: 6px; }
 article pre code { display: block; width: max-content; min-width: 100%; font: inherit; }
 .line { display: block; padding: 0 16px; white-space: pre; }
-pre.removed { padding: 16px; white-space: pre-wrap; }
+pre:is(.removed, .old, .source) { padding: 16px; white-space: pre-wrap; }
 
 article blockquote { padding: 0 1em; color: var(--fg-muted); border-left: 0.25em solid var(--border); }
 article blockquote > :last-child { margin-bottom: 0; }
@@ -191,28 +193,40 @@ article blockquote > :last-child { margin-bottom: 0; }
 .alert-warning { --tone: var(--yellow); }
 .alert-caution { --tone: var(--red); }
 
-/* Changes: a thin bar beside the block and underlined words, never a tinted background. */
-:is(.added, .edited, .removed) { --bar: var(--green); }
-.removed { --bar: var(--red); color: var(--fg-muted); text-decoration: line-through; }
-:is(.added, .edited, .removed):not(tr, .line) { position: relative; }
-:is(.added, .edited, .removed):not(tr, .line)::before { content: ""; position: absolute; inset: 0 auto 0 -12px; width: 2px; background: var(--bar); }
-/* Left of the bullet. */
-li:is(.added, .edited, .removed):not(tr, .line)::before { left: -28px; }
-.line:is(.added, .edited, .removed), tr:is(.added, .edited, .removed) > :first-child { box-shadow: inset 2px 0 0 var(--bar); }
-.word-added { text-decoration: underline 2px var(--green); text-underline-offset: 4px; }
-.word-removed { color: var(--fg-muted); text-decoration: line-through var(--red); }
-/* Lines through text don't reach formulas, and fractions are taller than their line. */
-:is(.word-added, .word-removed) .math { display: inline-block; }
-:is(.word-added, .word-removed) .math.display { width: 100%; }
-.word-added .math { box-shadow: 0 2px var(--green); }
-.word-removed .math { box-shadow: 0 2px var(--red); opacity: 0.6; }
-.hide-changes .word-added .math { box-shadow: none; }
-.word-removed + .word-added { margin-left: 0.25em; }
-.word-removed + .word-added:has(.math.display) { margin-left: 0; }
-.hide-changes :is(.added, .edited)::before { display: none; }
-.hide-changes .line, .hide-changes tr > :first-child { box-shadow: none !important; }
-.hide-changes .word-added { margin: 0; text-decoration: none; }
-.hide-changes .word-removed, .hide-changes .removed:not(:has(.slot)) { display: none; }
+/* Changes: a bar in the margin, in the colors of code editors. The text itself stays clean. */
+.view {
+  --new: var(--bgColor-success-muted, #dafbe1);
+  --new-word: var(--diffBlob-additionWord-bgColor, #aceebb);
+  --old: var(--bgColor-danger-muted, #ffebe9);
+  --old-word: var(--diffBlob-deletionWord-bgColor, #ffcecb);
+}
+.gutter { position: absolute; top: 0; }
+.bar { position: absolute; left: 0; width: 12px; padding: 0; --tone: var(--accent); }
+.bar::before { content: ""; position: absolute; inset: 0 auto 0 4px; width: 3px; background: var(--tone); border-radius: 2px; transition: transform 0.1s; }
+.bar:hover::before { transform: scaleX(2); }
+.bar.new { --tone: var(--green); }
+.bar.gone { --tone: var(--red); }
+.bar.gone[aria-expanded="false"]::before { left: 4px; width: 7px; height: 10px; top: calc(50% - 5px); border-radius: 0; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+/* A shell is a box around removed blocks only, such as their list. */
+.removed:not(.open), .shell:not(:has(.open)) { display: none; }
+:is(.word-added, .word-old) { text-decoration: none; }
+
+/* An open change: the old block above the new one. */
+.open:not(.markup) { --tint: var(--new); --word: var(--new-word); background: var(--tint); }
+.open.open:is(.old, .removed) { --tint: var(--old); --word: var(--old-word); }
+.open:not(tr, .line, .markup) { border-radius: 2px; box-shadow: 0 0 0 6px var(--tint); }
+.open:is(.old, .source):not(tr, .line, li) { margin-bottom: 12px; }
+li.open.open { box-shadow: 0 0 0 2px var(--tint); }
+/* With paragraphs in an item, only its first one is the item's own text. */
+li.open.open:has(> p:not([data-mdma])) { background: none; box-shadow: none; }
+li.open > p:not([data-mdma]) { background: var(--tint); box-shadow: 0 0 0 6px var(--tint); border-radius: 2px; }
+li.open + li.open { margin-top: 4px; }
+li.open > :is(ul, ol, table, blockquote, details) { background: var(--bg); }
+.open :is(.word-added, .word-old) { background: color-mix(in srgb, var(--word) 60%, transparent); border-radius: 2px; }
+.open :is(.word-added, .word-old) > img { outline: 3px solid var(--word); }
+/* A link with the same text and another address. */
+.open .moved::after { content: " (" attr(data-address) ")"; font-size: 85%; color: var(--fg-muted); }
+.open:is(h1, h2) { border-bottom-color: transparent; }
 
 /* The text the "+" button would comment on, in the color GitHub gives selected lines. */
 ::highlight(gh-mdma-target) { background: var(--bgColor-attention-muted, #fff8c5); }

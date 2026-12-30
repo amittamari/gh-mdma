@@ -12,6 +12,8 @@ export interface Block extends LineRange {
   side: Side;
   kind: string;
   source: string;
+  /** What a reader sees of it, so not where its lines break or how a list is indented. */
+  look: string;
 }
 
 export interface RenderedDocument {
@@ -31,6 +33,8 @@ export interface RenderOptions {
 }
 
 export const BLOCK_ATTRIBUTE = "data-mdma";
+/** The address of a link or image as it was written. */
+export const ADDRESS = "data-address";
 
 interface RenderEnv {
   [key: string | symbol]: unknown;
@@ -86,21 +90,38 @@ function githubSyntax(state: StateCore) {
   });
 }
 
+const TAGS = /<(?:"[^"]*"|'[^']*'|[^'">])*>/g;
+
+/** Documents may contain HTML that imitates the reader's own. GitHub drops classes too. */
+function scrubHtml(state: StateCore) {
+  const scrub = (token: Token) => {
+    token.content = token.content.replace(TAGS, (tag) =>
+      tag.replace(/data-(?=mdma|address|title|diagram|math)/gi, "data-x-").replace(/(?<=[\s/"'])class(?=\s*=)/gi, "data-x"),
+    );
+  };
+  for (const token of state.tokens) {
+    if (token.type === "html_block") scrub(token);
+    token.children?.filter((child) => child.type === "html_inline").forEach(scrub);
+  }
+}
+
 /** Records which source lines each rendered element comes from. */
 function trackLines(state: StateCore) {
   const { addBlock } = state.env as RenderEnv;
-  // Documents may contain HTML that imitates the tracking attribute.
-  const scrub = (token: Token) => {
-    token.content = token.content.replace(/data-mdma/gi, "data-x");
-  };
+  for (const token of state.tokens) {
+    // Styles do not pass the sanitizer.
+    const align = token.type === "th_open" || token.type === "td_open"
+      ? /text-align:(\w+)/.exec(String(token.attrGet("style") ?? ""))?.[1]
+      : undefined;
+    if (align) token.attrSet("align", align);
+  }
   state.tokens.forEach((token, i) => {
-    token.children?.filter((child) => child.type === "html_inline").forEach(scrub);
-    if (token.type === "html_block") scrub(token);
     if (!token.map) return;
     if (token.type === "html_block") {
       // Only the opening tag can carry the attribute: `<details>` and `</details>`
       // are separate blocks with Markdown in between.
-      token.content = token.content.replace(/^(\s*<)([a-z][\w-]*)/i, (_, open, tag) => {
+      // Closing tags and comments can come first.
+      token.content = token.content.replace(/^((?:\s*(?:<\/[^>]*>|<!--[^]*?-->))*\s*<)([a-z][\w-]*)/i, (_, open, tag) => {
         return `${open}${tag} ${BLOCK_ATTRIBUTE}="${addBlock("html", token.map!)}"`;
       });
       return;
@@ -108,12 +129,13 @@ function trackLines(state: StateCore) {
     let map: [number, number] = token.map;
     if (token.type === "list_item_open") {
       const child = state.tokens[i + 1];
-      // An item owns only its own text; nested blocks are tracked separately.
-      if (child?.type === "paragraph_open" && child.hidden) map = child.map!;
+      // An item owns only its first text; blocks nested in it are tracked separately.
+      if (child?.type === "paragraph_open") map = child.map!;
       else if (child?.type !== "list_item_close") return;
     } else if (
       !["paragraph_open", "heading_open", "tr_open", "hr"].includes(token.type) ||
-      token.hidden
+      token.hidden ||
+      state.tokens[i - 1]?.type === "list_item_open"
     ) {
       return;
     }
@@ -140,6 +162,7 @@ md.linkify.set({ fuzzyLink: false }); // otherwise `README.md` becomes a link to
 md.use(footnote).use(emoji);
 md.block.ruler.before("fence", "front_matter", frontMatter);
 md.inline.ruler.before("escape", "math", mathInline);
+md.core.ruler.push("scrub_html", scrubHtml);
 md.core.ruler.push("github_syntax", githubSyntax);
 md.core.ruler.push("track_lines", trackLines);
 
@@ -194,6 +217,7 @@ const isGitHubImage = (url: URL) =>
 
 function fixImage(image: HTMLImageElement, options: RenderOptions) {
   const src = image.getAttribute("src") ?? "";
+  image.setAttribute(ADDRESS, src);
   const resolved = resolveUrl(src, options.imageBase, options.repoRoot.image);
   const url = resolved ? new URL(options.proxiedImages.get(resolved) ?? resolved) : null;
   if (url && isGitHubImage(url)) {
@@ -211,12 +235,14 @@ function fixImage(image: HTMLImageElement, options: RenderOptions) {
   }
   const link = image.ownerDocument.createElement("a");
   link.textContent = label;
+  link.setAttribute(ADDRESS, src);
   if (url?.protocol === "https:" || url?.protocol === "http:") link.href = url.href;
   image.replaceWith(link);
 }
 
 function fixLink(link: HTMLAnchorElement, options: RenderOptions) {
   const href = link.getAttribute("href") ?? "";
+  if (!link.hasAttribute(ADDRESS)) link.setAttribute(ADDRESS, href);
   if (href.startsWith("#")) return;
   const url = resolveUrl(href, options.linkBase, options.repoRoot.link);
   if (url) link.href = url;
@@ -249,6 +275,33 @@ function addHeadingIds(content: DocumentFragment) {
   }
 }
 
+/** What a reader sees of a block, without the blocks nested in it. */
+function lookOf(element: Element, { kind, source }: Block): string {
+  if (kind === "html") return source;
+  if (kind === "code") return element.textContent!;
+  const copy = element.cloneNode(true) as Element;
+  copy.querySelectorAll(`[${BLOCK_ATTRIBUTE}]`).forEach((nested) => nested.remove());
+  // Only what was around those.
+  copy.querySelectorAll("pre, .diagram, table, blockquote, :scope > ul, :scope > ol").forEach((box) => box.remove());
+  copy.querySelectorAll("[data-math]").forEach((math) => math.replaceChildren());
+  // The header shows it for the whole column.
+  copy.querySelectorAll("td").forEach((cell) => cell.removeAttribute("align"));
+  // These have the version of the file in them. The address as it was written stays.
+  copy.querySelectorAll("a, img").forEach((e) => ["href", "src"].forEach((name) => e.removeAttribute(name)));
+  // The paragraph of an item in a list with space between its items.
+  copy.querySelectorAll(":scope > p").forEach((text) => text.replaceWith(...text.childNodes));
+  const look = [copy.innerHTML.replace(/\s+/g, " ").replace(/ ?(<\/?t[dh][^>]*>|<br>) ?/g, "$1").trim()];
+  for (let box = element.parentElement; box; box = box.parentElement) {
+    if (box.matches("ul, ol, blockquote")) look.push(box.getAttribute("data-title") ?? "in");
+  }
+  const list = element.parentElement;
+  if (kind === "li" && list?.matches("ol")) {
+    // Lists count by themselves, whatever the numbers in the source are.
+    look.push("ol", element === list.firstElementChild ? (list.getAttribute("start") ?? "") : "");
+  }
+  return look.join("\n");
+}
+
 export function renderMarkdown(source: string, options: RenderOptions): RenderedDocument {
   const lines = source.split("\n");
   const blocks: Block[] = [];
@@ -259,7 +312,7 @@ export function renderMarkdown(source: string, options: RenderOptions): Rendered
       while (to > from + 1 && !lines[to - 1]?.trim()) to--;
       const id = `${options.side}-${blocks.length}`;
       const text = lines.slice(from, to).join("\n");
-      blocks.push({ id, side: options.side, kind, start: from + 1, end: to, source: text });
+      blocks.push({ id, side: options.side, kind, start: from + 1, end: to, source: text, look: text });
       return id;
     },
   };
@@ -282,6 +335,9 @@ export function renderMarkdown(source: string, options: RenderOptions): Rendered
   const elements = [...content.querySelectorAll(`[${BLOCK_ATTRIBUTE}]`)];
   return {
     content,
-    blocks: elements.flatMap((element) => byId.get(element.getAttribute(BLOCK_ATTRIBUTE)!) ?? []),
+    blocks: elements.flatMap((element) => {
+      const block = byId.get(element.getAttribute(BLOCK_ATTRIBUTE)!);
+      return block ? [{ ...block, look: lookOf(element, block) }] : [];
+    }),
   };
 }

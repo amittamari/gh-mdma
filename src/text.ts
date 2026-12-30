@@ -4,7 +4,7 @@ import { MATH, mathSource } from "./math";
 
 const SELECTOR = `[${BLOCK_ATTRIBUTE}]`;
 /** Things in a block that are not part of its current text. */
-const EXTRAS = ".word-removed, .slot, .slot-row, .error";
+const EXTRAS = ".source, .slot, .slot-row, .error";
 
 /** The block's own text nodes, without those of blocks nested in it. */
 export function ownTextNodes(element: Element): Text[] {
@@ -13,7 +13,9 @@ export function ownTextNodes(element: Element): Text[] {
   while (walker.nextNode()) {
     const node = walker.currentNode as Text;
     const parent = node.parentElement!;
-    if (parent.closest(SELECTOR) === element && !parent.closest(EXTRAS)) nodes.push(node);
+    // The space around the paragraphs of an item.
+    const isSpace = parent.matches("li") && !node.data.trim() && parent.querySelector(":scope > p");
+    if (parent.closest(SELECTOR) === element && !parent.closest(EXTRAS) && !isSpace) nodes.push(node);
   }
   return nodes;
 }

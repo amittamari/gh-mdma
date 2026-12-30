@@ -1,5 +1,6 @@
-import { countHiddenChanges, showChanges } from "./changes";
-import { DIAGRAM, drawDiagrams } from "./diagrams";
+import { type Change, showComparisons } from "./compare";
+import { countHiddenChanges, type OldVersions, showChanges } from "./changes";
+import { drawDiagrams } from "./diagrams";
 import { h } from "./dom";
 import {
   type Comparison,
@@ -61,7 +62,7 @@ function insertBelow(element: Element, slot: HTMLElement): HTMLElement {
     return row;
   }
   if (element.matches("li")) {
-    const nested = element.querySelector(":scope > ul, :scope > ol");
+    const nested = [...element.children].find((child) => child.matches(SELECTOR) || child.querySelector(SELECTOR));
     if (nested) nested.before(slot);
     else element.append(slot);
     return slot;
@@ -89,11 +90,12 @@ function render(pr: PullRequest, comparison: Comparison, { file, base, head, pro
   if (!baseDocument || !headDocument) {
     const elements = [...shown.content.querySelectorAll(SELECTOR)];
     const byId = new Map(elements.map((e) => [e.getAttribute(BLOCK_ATTRIBUTE)!, e]));
-    return { content: shown.content, blocks, elements: byId, hidden: 0 };
+    return { content: shown.content, blocks, elements: byId, hidden: 0, olds: new Map() as OldVersions };
   }
   const hidden = countHiddenChanges(base!, head!, baseDocument.blocks, headDocument.blocks);
-  const elements = showChanges(headDocument, baseDocument);
-  return { content: shown.content, blocks, elements, hidden };
+  const olds: OldVersions = new Map();
+  const elements = showChanges(headDocument, baseDocument, olds);
+  return { content: shown.content, blocks, elements, hidden, olds };
 }
 
 /** Shows the rendered file in place of GitHub's diff table, inside the same box. */
@@ -104,8 +106,7 @@ export function mountView(
   container: HTMLElement,
   table: HTMLElement,
 ): View {
-  const { content, blocks, elements, hidden } = render(pr, comparison, sources);
-  const { base, head } = sources;
+  const { content, blocks, elements, hidden, olds } = render(pr, comparison, sources);
   const blocksById = new Map(blocks.map((block) => [block.id, block]));
   const lines = {
     base: sources.base?.split("\n") ?? [],
@@ -117,7 +118,7 @@ export function mountView(
   const outline = h("nav", { ariaLabel: "Outline" });
   const previous = iconButton("chevronUp", "Previous change");
   const next = iconButton("chevronDown", "Next change");
-  const toggle = iconButton("eye", "Hide changes");
+  const toggle = iconButton("eyeClosed", "Show all changes");
   const tools = h("div", { className: "tools" });
   const add = h("button", { type: "button", className: "add", hidden: true }, icon("plus"));
   const quotedLines = h("span", { className: "lines" });
@@ -154,6 +155,17 @@ export function mountView(
   const shadow = host.attachShadow({ mode: "open" });
   shadow.append(h("style", { textContent: mathCss() + css }), root);
 
+  const changes = showComparisons(
+    root,
+    article,
+    olds,
+    () => {
+      placeBoxes();
+      updateToggle();
+    },
+    (change) => holdChange(change),
+  );
+
   // --- GitHub's threads and comment forms ---
 
   /** Space in the document that a box from GitHub's table is shown over, by table cell. */
@@ -172,11 +184,17 @@ export function mountView(
       if (block.side !== side || block.start > line || !elements.has(block.id)) continue;
       if (!best || block.start >= best.start) best = block;
     }
-    return best && elements.get(best.id)!;
+    const element = best && elements.get(best.id)!;
+    if (!element) return null;
+    // A thread on the old text stays with it.
+    const old = olds.get(element)?.find((version) => version.getAttribute(BLOCK_ATTRIBUTE) === best!.id);
+    return old ?? element;
   }
 
   function addSlot(cell: HTMLElement, element: Element) {
-    removeSlot(cell);
+    slots.get(cell)?.inserted.remove();
+    const change = changes.of(element);
+    if (change && (element.matches(".removed") || !element.isConnected)) changes.setOpen([change], true);
     for (let box = element.closest("details"); box; box = box.parentElement!.closest("details")) {
       box.open = true;
     }
@@ -185,11 +203,15 @@ export function mountView(
   }
 
   function removeSlot(cell: HTMLElement) {
-    slots.get(cell)?.inserted.remove();
+    const { inserted, element } = slots.get(cell) ?? {};
     slots.delete(cell);
+    inserted?.remove();
+    const change = element && changes.of(element);
+    if (change) changes.tidy(change);
   }
 
   function placeBoxes() {
+    changes.place();
     for (const [cell, { slot }] of slots) {
       const box = cell.querySelector<HTMLElement>(MARKERS);
       slot.style.height = `${box?.offsetHeight ?? 0}px`;
@@ -230,7 +252,7 @@ export function mountView(
     expandCollapsed();
     if (returnTo && !table.querySelector('[data-marker-id="new-comment"]')) {
       // The form took the focus with it, unless the viewer has moved on.
-      if (document.activeElement === document.body) focusBlock(returnTo);
+      if (document.activeElement === document.body) focusNear(returnTo);
       returnTo = null;
     }
   }
@@ -437,6 +459,7 @@ export function mountView(
   let anchor: Element | null = null;
 
   const focusedBlock = () => shadow.activeElement?.closest(SELECTOR) ?? null;
+  const focusedBar = () => changes.list.find(({ bar }) => bar === shadow.activeElement);
 
   function focusBlock(element: Element) {
     const block = element as HTMLElement;
@@ -445,9 +468,18 @@ export function mountView(
     block.scrollIntoView({ block: "nearest" });
   }
 
+  /** Focuses a block, or its change when it is old text that is not shown any more. */
+  function focusNear(block: Element) {
+    const change = changes.of(block);
+    const isShown = (element: Element) => element.isConnected && element.checkVisibility();
+    const shown = [block, ...(change?.blocks ?? [])].find(isShown);
+    if (shown) focusBlock(shown);
+    else change?.bar.focus({ preventScroll: true });
+  }
+
   /** The next one from the focused block, or else from the top of the window. */
   function step(list: Element[], direction: 1 | -1): Element | undefined {
-    const from = focusedBlock();
+    const from = focusedBlock() ?? focusedBar()?.blocks[0];
     const shown = list.filter((element) => element.checkVisibility());
     const isAfter = (element: Element) =>
       from
@@ -509,11 +541,22 @@ export function mountView(
       }
       case "n":
       case "p": {
-        const target = step(changes, direction);
-        if (!target) return true;
+        const change = goToChange(direction);
+        if (!change) return true;
         clearSelection();
-        focusBlock(target);
-        target.scrollIntoView({ block: "center" });
+        const block = change.blocks.find((e) => !e.matches(".removed")) ?? change.blocks[0]!;
+        (block as HTMLElement).tabIndex = -1;
+        (block as HTMLElement).focus({ preventScroll: true });
+        return true;
+      }
+      case "o": {
+        const block = focusedBlock();
+        const change = block ? changes.of(block) : focusedBar();
+        if (!change) return true;
+        changes.setOpen([change], !change.isOpen);
+        holdChange(change);
+        // The old text may have had the focus, which the keys need.
+        if (block) focusNear(block);
         return true;
       }
       case "r":
@@ -558,12 +601,6 @@ export function mountView(
   const headings = [...article.querySelectorAll("h1, h2, h3, h4")].filter(
     (heading) => !heading.matches(".removed"),
   );
-  const isChanged = (element?: Element) => Boolean(element?.matches(".added, .edited, .removed"));
-  /** Neighbouring changed blocks count as one change. */
-  const changes = [...article.querySelectorAll(SELECTOR)].filter(
-    (element, i, all) => isChanged(element) && !isChanged(all[i - 1]),
-  );
-
   const sectionOf = (element: Element) =>
     headings.findLastIndex(
       (heading) =>
@@ -578,22 +615,22 @@ export function mountView(
   function buildOutline() {
     const top = Math.min(...headings.map((heading) => Number(heading.tagName[1])));
     const changeCounts = headings.map(() => 0);
-    for (const change of changes) {
-      const section = sectionOf(change);
-      if (section >= 0) changeCounts[section]!++;
+    for (const { blocks } of changes.list) {
+      for (const section of new Set(blocks.map(sectionOf))) {
+        if (section >= 0) changeCounts[section]!++;
+      }
     }
     outline.append(
       ...headings.map((heading, i) => {
         const count = changeCounts[i]!;
-        const name = heading.cloneNode(true) as Element;
-        name.querySelectorAll(".word-removed").forEach((element) => element.remove());
+        const name = heading.textContent!;
         const link = h(
           "button",
           { type: "button", onclick: () => heading.scrollIntoView({ block: "start" }) },
-          h("span", { className: "name", textContent: name.textContent }),
+          h("span", { className: "name", textContent: name }),
           threadCounts[i]!.label,
         );
-        link.title = [name.textContent, count > 0 && plural(count, "change")].filter(Boolean).join(", ");
+        link.title = [name, count > 0 && plural(count, "change")].filter(Boolean).join(", ");
         link.classList.toggle("changed", count > 0);
         link.style.paddingLeft = `${12 + (Number(heading.tagName[1]) - top) * 12}px`;
         return link;
@@ -622,34 +659,70 @@ export function mountView(
     });
   }
 
-  function goToChange(direction: 1 | -1) {
-    const line = window.innerHeight / 3;
-    const offset = (element: Element) => element.getBoundingClientRect().top - line;
-    const target =
-      direction === 1
-        ? changes.find((element) => offset(element) > 5)
-        : changes.findLast((element) => offset(element) < -5);
-    if (target) window.scrollBy({ top: offset(target) });
+  /** The change that was last gone to, or opened or closed by hand. */
+  let current: Change | null = null;
+  /** The change that opened by going to it, and closes when going on. */
+  let visited: Change | null = null;
+
+  /** Leaves a change as the viewer set it. */
+  function holdChange(change: Change) {
+    current = change;
+    if (visited === change) visited = null;
+  }
+
+  function goToChange(direction: 1 | -1): Change | undefined {
+    const from = focusedBlock();
+    const isInView = (change: Change) => {
+      const top = changes.topOf(change);
+      return top > 0 && top < innerHeight;
+    };
+    const { list } = changes;
+    const start =
+      (from ? changes.of(from) : focusedBar()) ?? (!from && current && isInView(current) ? current : null);
+    // Below GitHub's headers.
+    const covered = parseFloat(getComputedStyle(list[0]?.blocks[0] ?? article).scrollMarginTop) || 0;
+    const isAfter = (change: Change) =>
+      from
+        ? Boolean(from.compareDocumentPosition(change.blocks[0]!) & Node.DOCUMENT_POSITION_FOLLOWING)
+        : changes.topOf(change) >= covered;
+    const target = start
+      ? list[list.indexOf(start) + direction]
+      : direction === 1
+        ? list.find(isAfter)
+        : list.findLast((change) => !isAfter(change));
+    if (!target) return;
+    current = target;
+    if (visited && visited !== target) changes.setOpen([visited], false);
+    if (visited !== target) visited = target.isOpen ? null : target;
+    changes.setOpen([target], true);
+    window.scrollBy({ top: changes.topOf(target) - innerHeight / 3 });
+    return target;
+  }
+
+  const isShowingAll = () => changes.list.every((change) => change.isOpen);
+  function updateToggle() {
+    const label = isShowingAll() ? "Hide changes" : "Show all changes";
+    if (toggle.title === label) return;
+    toggle.replaceChildren(icon(isShowingAll() ? "eye" : "eyeClosed"));
+    toggle.title = toggle.ariaLabel = label;
   }
   previous.title += " (p)";
   next.title += " (n)";
   previous.onclick = () => goToChange(-1);
   next.onclick = () => goToChange(1);
   toggle.onclick = () => {
-    const isHidden = root.classList.toggle("hide-changes");
-    toggle.replaceChildren(icon(isHidden ? "eyeClosed" : "eye"));
-    toggle.title = toggle.ariaLabel = isHidden ? "Show changes" : "Hide changes";
-    placeBoxes();
+    visited = null;
+    changes.setOpen(changes.list, !isShowingAll());
   };
-  if (changes.length > 0) {
+  if (changes.list.length > 0) {
     tools.append(
-      h("span", { className: "count", textContent: plural(changes.length, "change") }),
+      h("span", { className: "count", textContent: plural(changes.list.length, "change") }),
       previous,
       next,
       toggle,
     );
   }
-  tools.hidden = changes.length === 0;
+  tools.hidden = changes.list.length === 0;
   buildOutline();
   outline.hidden = headings.length < 2;
   aside.hidden = tools.hidden && outline.hidden;
@@ -667,13 +740,10 @@ export function mountView(
   const box = table.parentElement!;
   table.before(host);
   box.setAttribute(READING, "");
-  for (const diagram of article.querySelectorAll(DIAGRAM)) {
-    const isMarked = diagram.querySelector(".added, .edited, .removed") !== null;
-    const details = diagram.querySelector("details");
-    if (details) details.open = isMarked && base !== null && head !== null;
-  }
   const stopDiagrams = drawDiagrams(article);
   resizes.observe(article);
+  // The article can move without a change of its own size.
+  resizes.observe(root);
   boxChanges.observe(table, { childList: true, subtree: true });
   syncBoxes();
 

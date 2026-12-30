@@ -34,7 +34,8 @@ Sign in to GitHub and open the **Files changed** tab of a pull request. New Mark
 - Select text to comment on exactly the lines it covers, with the text quoted in the comment.
 - Or press **Suggest** to propose an edit. GitHub's form opens with the Markdown of those lines in a suggestion, ready to change. Suggestions replace whole lines, and removed text can't have one.
 - GitHub's comment form opens right there, with everything it normally offers. Threads, including ones you just submitted, appear below the text they are about, even with comments set to collapsed on GitHub.
-- A thin bar marks changed blocks, and changed words are underlined or struck through. New files have no marks.
+- The text stays clean, with a thin bar in the margin beside each change: blue for changed text, green for new text, and a red triangle where text was removed. New files have no marks.
+- Press a bar to open its change, with the old text above the new and the changed words shaded. The arrows above the outline step through the changes, and the eye opens them all.
 - The outline shows which sections have changes and threads.
 
 ### Keys
@@ -45,7 +46,8 @@ These work while the focus is in the reader. Click its text or press Tab to get 
 |---|---|
 | `j` / `k` | Go to the next or previous block |
 | `Shift` + `j` / `k` | Select more or fewer blocks |
-| `n` / `p` | Go to the next or previous change |
+| `n` / `p` | Go to the next or previous change, and open it |
+| `o` | Open or close the change |
 | `Enter` | Comment on the block, or on the selected text |
 | `r` | Quote it in a comment |
 | `e` | Suggest an edit to it |
@@ -68,7 +70,7 @@ Reload open pull requests after changing it.
 - `src/markdown.ts` renders the raw file and records the source lines of every paragraph, list item, table row and code line, so nothing is guessed from the rendered text.
 - `src/math.ts` finds formulas by GitHub's rules and draws them as MathML.
 - `src/diagrams.ts` has GitHub's own viewer draw Mermaid diagrams. Their source is kept below them, for comments and changes.
-- `src/changes.ts` compares the blocks of both versions and marks added, edited and removed ones.
+- `src/changes.ts` compares the blocks of both versions, marks added and edited ones, and puts removed ones back where they were. `src/compare.ts` draws the bars, and shows the old text of a change that is open.
 - `src/text.ts` finds the source lines of a selection and turns it into a quote or a suggestion.
 - `src/native.ts` drives GitHub's diff table. The table stays in the page, invisible, and the extension selects lines and presses **+** in it as a person would.
 - `src/page.css` lifts the comment forms and threads out of that table, and `src/view.ts` places them below the matching text. GitHub's elements are never moved, so its own code keeps working.
